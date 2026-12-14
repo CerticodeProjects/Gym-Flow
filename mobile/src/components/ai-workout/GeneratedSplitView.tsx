@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import {
-  ChevronLeft,
   RotateCcw,
   Sparkles,
   Calendar,
@@ -17,6 +16,7 @@ import {
   Dumbbell,
   ChevronRight,
 } from '../icons';
+import { BackButton } from '../BackButton';
 import { colors } from '../../theme';
 import { WorkoutIllustration } from '../WorkoutIllustration';
 import { GeneratedSplitData } from '../../services/aiWorkoutGenerator';
@@ -53,16 +53,11 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
     <View style={styles.screenWrapper}>
       {/* Top iOS Navigation Bar */}
       <View style={styles.step4NavBar}>
-        <TouchableOpacity
-          onPress={onBack}
+        <BackButton
           style={styles.step4NavButton}
-          activeOpacity={0.7}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          accessibilityRole="button"
+          onPress={onBack}
           accessibilityLabel="Back to setup"
-        >
-          <ChevronLeft size={22} color="#007AFF" strokeWidth={2.4} />
-        </TouchableOpacity>
+        />
 
         <Text style={styles.step4NavTitle}>AI Generated Split</Text>
 
@@ -74,7 +69,7 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Regenerate routine"
         >
-          <RotateCcw size={20} color="#007AFF" strokeWidth={2.2} />
+          <RotateCcw size={20} color="#FFFFFF" strokeWidth={2.2} />
         </TouchableOpacity>
       </View>
 
@@ -86,7 +81,7 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
         <View style={styles.routineHeroCard}>
           <View style={styles.heroAiBadgeRow}>
             <View style={styles.heroAiBadge}>
-              <Sparkles size={12} color="#007AFF" />
+              <Sparkles size={12} color="#FFFFFF" />
               <Text style={styles.heroAiBadgeText}>AI GENERATED SPLIT</Text>
             </View>
             <View style={styles.frequencyTag}>
@@ -182,6 +177,8 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
                   <View style={styles.exerciseIllustrationWrap}>
                     <WorkoutIllustration
                       slug={ex.slug}
+                      title={ex.title}
+                      category={ex.category}
                       size={50}
                       autoPlay={false}
                       interactive={false}
@@ -282,7 +279,7 @@ const styles = StyleSheet.create({
   heroAiBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(0, 122, 255, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -292,7 +289,7 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 10,
     fontWeight: '700',
-    color: '#007AFF',
+    color: '#FFFFFF',
     letterSpacing: 0.5,
   },
   frequencyTag: {
@@ -357,10 +354,10 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   segmentTabActive: {
-    backgroundColor: '#007AFF',
-    shadowColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 3,
   },
@@ -371,7 +368,8 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.5)',
   },
   segmentTabTextActive: {
-    color: '#FFFFFF',
+    color: '#000000',
+    fontWeight: '700',
   },
   dayDetailWrap: {
     gap: 12,
@@ -457,22 +455,22 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   applePrimarySaveBtn: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     height: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#007AFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 4,
   },
   applePrimarySaveBtnText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: '#000000',
     letterSpacing: -0.3,
   },
 });

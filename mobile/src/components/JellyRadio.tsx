@@ -78,9 +78,9 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
   defaultValue,
   onChange,
   chipColor = 'rgba(255, 255, 255, 0.08)',
-  activeColor = '#007AFF',
+  activeColor = '#FFFFFF',
   textColor = 'rgba(255, 255, 255, 0.65)',
-  activeTextColor = '#FFFFFF',
+  activeTextColor = '#000000',
   size = 'md',
   gap = 8,
   radius = 18,
@@ -125,6 +125,7 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
   const scrollRef = useRef<ScrollView>(null);
   const inFlightRef = useRef<boolean>(false);
   const pressAnims = useRef<Animated.Value[]>([]);
+  const isDraggingWeb = useRef<boolean>(false);
 
   // Motion values for each chip: x (translation), sx (scaleX), sy (scaleY)
   const mvs = useRef<{
@@ -153,6 +154,26 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
       widths.current[i] = Math.max(48, itemLabel.length * 8.5 + sizeCfg.px * 2);
     }
   }
+
+  const scrollToItem = useCallback(
+    (index: number, animated: boolean = true) => {
+      if (!scrollable || !scrollRef.current || index < 0 || index >= list.length) return;
+
+      let offset = 0;
+      for (let i = 0; i < index; i++) {
+        offset += (widths.current[i] || 60) + gap;
+      }
+      const targetOffset = Math.max(0, offset - 40);
+
+      try {
+        scrollRef.current.scrollTo({
+          x: targetOffset,
+          animated,
+        });
+      } catch {}
+    },
+    [scrollable, list.length, gap]
+  );
 
   const apply = useCallback(
     (sel: number, instant: boolean = false) => {
@@ -261,16 +282,106 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
     if (appliedRef.current !== at) {
       appliedRef.current = at;
       apply(at, false);
+      scrollToItem(at, true);
     }
-  }, [at, apply]);
+  }, [at, apply, scrollToItem]);
 
-  // Initial layout settle
+  // Initial layout settle & scroll to initial selected
   useEffect(() => {
     apply(at, true);
+    if (at > 0) {
+      const timer = setTimeout(() => {
+        scrollToItem(at, false);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
   }, []);
+
+  // Web: Enable mouse-drag scrolling and horizontal mouse-wheel scrolling
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !scrollable) return;
+
+    const getDomNode = (): HTMLElement | null => {
+      if (!scrollRef.current) return null;
+      const refAny = scrollRef.current as any;
+      if (typeof refAny.getScrollableNode === 'function') {
+        return refAny.getScrollableNode();
+      }
+      if (refAny._nativeRef) {
+        return refAny._nativeRef;
+      }
+      if (refAny instanceof HTMLElement) {
+        return refAny;
+      }
+      return null;
+    };
+
+    const node = getDomNode();
+    if (!node) return;
+
+    let isDown = false;
+    let startX = 0;
+    let startScroll = 0;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+        const maxScroll = node.scrollWidth - node.clientWidth;
+        const canScrollLeft = node.scrollLeft > 0;
+        const canScrollRight = node.scrollLeft < maxScroll - 1;
+
+        if ((e.deltaY < 0 && canScrollLeft) || (e.deltaY > 0 && canScrollRight)) {
+          e.preventDefault();
+          node.scrollLeft += e.deltaY;
+        }
+      }
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      isDown = true;
+      isDraggingWeb.current = false;
+      startX = e.clientX;
+      startScroll = node.scrollLeft;
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isDown) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 5) {
+        isDraggingWeb.current = true;
+        node.style.cursor = 'grabbing';
+      }
+      node.scrollLeft = startScroll - dx;
+    };
+
+    const handleMouseUp = () => {
+      if (isDown) {
+        isDown = false;
+        node.style.cursor = '';
+        if (isDraggingWeb.current) {
+          setTimeout(() => {
+            isDraggingWeb.current = false;
+          }, 60);
+        }
+      }
+    };
+
+    node.addEventListener('wheel', handleWheel, { passive: false });
+    node.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      node.removeEventListener('wheel', handleWheel);
+      node.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [scrollable]);
 
   const commit = useCallback(
     (index: number) => {
+      if (isDraggingWeb.current) return;
       if (disabled || index === at || !list[index] || list[index].disabled) return;
 
       if (hapticsEnabled) {
@@ -281,13 +392,14 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
 
       appliedRef.current = index;
       apply(index, false);
+      scrollToItem(index, true);
 
       if (value === undefined) {
         setInner(list[index].value);
       }
       onChange?.(list[index].value, index);
     },
-    [disabled, at, list, hapticsEnabled, apply, value, onChange]
+    [disabled, at, list, hapticsEnabled, apply, scrollToItem, value, onChange]
   );
 
   const handlePressIn = (i: number) => {
@@ -317,92 +429,82 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
   const padX = Math.ceil((maxW * swell * 1.3) / 2 + barge) + 4;
   const padY = Math.ceil((chipH * swell) / 2) + 4;
 
-  const renderContent = () => (
-    <View
-      style={[
-        styles.rowContainer,
-        {
-          gap,
-          paddingHorizontal: padX,
-          paddingVertical: padY,
-        },
-        contentContainerStyle,
-      ]}
-      accessibilityRole="radiogroup"
-      aria-label={ariaLabel}
-    >
-      {list.map((it, i) => {
-        const isSelected = i === at;
-        const mv = mvs.current[i];
-        const pressAnim = pressAnims.current[i];
+  const userPadX = (contentContainerStyle as any)?.paddingHorizontal;
+  const computedPadX = userPadX !== undefined ? Math.max(padX, userPadX) : padX;
+  const userPadY = (contentContainerStyle as any)?.paddingVertical;
+  const computedPadY = userPadY !== undefined ? Math.max(padY, userPadY) : padY;
 
-        return (
-          <Animated.View
-            key={it.value}
+  const renderChips = () =>
+    list.map((it, i) => {
+      const isSelected = i === at;
+      const mv = mvs.current[i];
+      const pressAnim = pressAnims.current[i];
+
+      return (
+        <Animated.View
+          key={it.value}
+          style={[
+            styles.chipAnimWrapper,
+            mv && {
+              transform: [
+                { translateX: mv.x },
+                { scaleX: Animated.multiply(mv.sx, pressAnim || 1) },
+                { scaleY: Animated.multiply(mv.sy, pressAnim || 1) },
+              ],
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={() => commit(i)}
+            onPressIn={() => handlePressIn(i)}
+            onPressOut={() => handlePressOut(i)}
+            disabled={disabled || it.disabled}
+            activeOpacity={0.88}
+            accessibilityRole={accessibilityRole}
+            accessibilityState={{ selected: isSelected, disabled: !!it.disabled }}
+            accessibilityLabel={it.label}
+            onLayout={(e) => {
+              const w = e.nativeEvent.layout.width;
+              if (w > 0 && Math.abs((widths.current[i] || 0) - w) > 1) {
+                widths.current[i] = w;
+              }
+            }}
             style={[
-              styles.chipAnimWrapper,
-              mv && {
-                transform: [
-                  { translateX: mv.x },
-                  { scaleX: Animated.multiply(mv.sx, pressAnim || 1) },
-                  { scaleY: Animated.multiply(mv.sy, pressAnim || 1) },
-                ],
+              styles.chipSkin,
+              {
+                height: chipH,
+                borderRadius: radius,
+                paddingHorizontal: sizeCfg.px,
+                backgroundColor: isSelected ? activeColor : chipColor,
+                borderColor: isSelected ? activeColor : 'rgba(255, 255, 255, 0.16)',
               },
+              isSelected && [
+                styles.chipSkinActive,
+                {
+                  shadowColor: activeColor,
+                },
+              ],
+              (disabled || it.disabled) && styles.chipDisabled,
             ]}
           >
-            <TouchableOpacity
-              onPress={() => commit(i)}
-              onPressIn={() => handlePressIn(i)}
-              onPressOut={() => handlePressOut(i)}
-              disabled={disabled || it.disabled}
-              activeOpacity={0.88}
-              accessibilityRole={accessibilityRole}
-              accessibilityState={{ selected: isSelected, disabled: !!it.disabled }}
-              accessibilityLabel={it.label}
-              onLayout={(e) => {
-                const w = e.nativeEvent.layout.width;
-                if (w > 0 && Math.abs((widths.current[i] || 0) - w) > 1) {
-                  widths.current[i] = w;
-                }
-              }}
+            {it.icon ? <View style={styles.iconWrap}>{it.icon}</View> : null}
+            <Text
               style={[
-                styles.chipSkin,
+                styles.label,
                 {
-                  height: chipH,
-                  borderRadius: radius,
-                  paddingHorizontal: sizeCfg.px,
-                  backgroundColor: isSelected ? activeColor : chipColor,
-                  borderColor: isSelected ? activeColor : 'rgba(255, 255, 255, 0.16)',
+                  fontSize: sizeCfg.font,
+                  color: isSelected ? activeTextColor : textColor,
+                  fontWeight: isSelected ? '600' : '500',
                 },
-                isSelected && [
-                  styles.chipSkinActive,
-                  {
-                    shadowColor: activeColor,
-                  },
-                ],
-                (disabled || it.disabled) && styles.chipDisabled,
               ]}
+              numberOfLines={1}
             >
-              {it.icon ? <View style={styles.iconWrap}>{it.icon}</View> : null}
-              <Text
-                style={[
-                  styles.label,
-                  {
-                    fontSize: sizeCfg.font,
-                    color: isSelected ? activeTextColor : textColor,
-                    fontWeight: isSelected ? '600' : '500',
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {it.label}
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
-        );
-      })}
-    </View>
-  );
+              {it.label}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      );
+    });
 
   if (scrollable) {
     return (
@@ -411,24 +513,55 @@ export const JellyRadio: React.FC<JellyRadioProps> = ({
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled={true}
+        directionalLockEnabled={true}
+        scrollEventThrottle={16}
         style={[styles.scroll, style]}
+        contentContainerStyle={[
+          styles.rowContainer,
+          {
+            gap,
+            paddingHorizontal: computedPadX,
+            paddingVertical: computedPadY,
+          },
+          contentContainerStyle,
+        ]}
+        accessibilityRole="radiogroup"
+        aria-label={ariaLabel}
         testID={testID}
       >
-        {renderContent()}
+        {renderChips()}
       </ScrollView>
     );
   }
 
   return (
-    <View style={[styles.staticContainer, style]} testID={testID}>
-      {renderContent()}
+    <View
+      style={[
+        styles.staticContainer,
+        styles.rowContainer,
+        {
+          gap,
+          paddingHorizontal: computedPadX,
+          paddingVertical: computedPadY,
+        },
+        contentContainerStyle,
+        style,
+      ]}
+      accessibilityRole="radiogroup"
+      aria-label={ariaLabel}
+      testID={testID}
+    >
+      {renderChips()}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   scroll: {
+    width: '100%',
     flexGrow: 0,
+    ...(Platform.OS === 'web' ? ({ cursor: 'grab' } as any) : {}),
   },
   staticContainer: {
     alignSelf: 'flex-start',

@@ -1,0 +1,305 @@
+/* =============================================================
+   AdminSidebar.css — Sleek Admin Sidebar matching ArtNest Blending
+   Seamless black rail, purple curved active pill flush with content
+   Smooth 0.3s cubic-bezier expand/collapse animations
+   ============================================================= */
+
+.admin-sidebar {
+  position: relative;
+  height: 100%;
+  background-color: #000000;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 0 20px 0;
+  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              min-width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+  z-index: 20;
+  border-right: none;
+  box-sizing: border-box;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.admin-sidebar.expanded {
+  width: 240px;
+  min-width: 240px;
+}
+
+.admin-sidebar.collapsed {
+  width: 72px;
+  min-width: 72px;
+}
+
+/* ─── Navigation List ─── */
+.sidebar-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+.sidebar-nav-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+}
+
+.sidebar-nav-item {
+  position: relative;
+  width: 100%;
+  display: flex;
+}
+
+/* Nav Link Button */
+.sidebar-nav-link {
+  position: relative;
+  width: calc(100% - 28px);
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  cursor: pointer;
+  padding: 0 16px 0 20px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              padding 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              margin 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              border-radius 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.2s ease,
+              color 0.2s ease;
+  text-decoration: none;
+  box-sizing: border-box;
+  border-radius: 0 24px 24px 0;
+  overflow: hidden;
+}
+
+.admin-sidebar.collapsed .sidebar-nav-link {
+  width: 48px;
+  margin: 0 auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+.sidebar-nav-link:hover:not(.active) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-nav-link:hover:not(.active) .sidebar-link-icon {
+  transform: translateX(2px);
+  color: #ffffff;
+}
+
+.admin-sidebar.collapsed .sidebar-nav-link:hover:not(.active) .sidebar-link-icon {
+  transform: none;
+}
+
+/* ─── White to Black Gradient Active Tab Pill ─── */
+.sidebar-nav-link.active {
+  background: linear-gradient(135deg, #ffffff 0%, #000000 100%);
+  color: #000000;
+  font-weight: 600;
+  border-radius: 0 24px 24px 0;
+  box-shadow: none;
+  width: calc(100% - 28px);
+}
+
+.sidebar-nav-link.active .sidebar-link-icon {
+  color: #000000;
+}
+
+.sidebar-nav-link.active .sidebar-link-label {
+  color: #000000;
+  font-weight: 600;
+}
+
+.admin-sidebar.collapsed .sidebar-nav-link.active {
+  width: 48px;
+  margin: 0 auto;
+  border-radius: 12px;
+}
+
+.sidebar-link-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+  transition: gap 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.admin-sidebar.collapsed .sidebar-link-content {
+  gap: 0;
+  justify-content: center;
+}
+
+.sidebar-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  transition: transform 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.sidebar-link-label {
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  opacity: 1;
+  max-width: 140px;
+  transform: translateX(0);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              max-width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.admin-sidebar.collapsed .sidebar-link-label {
+  opacity: 0;
+  max-width: 0;
+  transform: translateX(-10px);
+  pointer-events: none;
+}
+
+/* Notification Badges */
+.sidebar-link-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  min-width: 18px;
+  text-align: center;
+  line-height: 1.2;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+}
+
+.admin-sidebar.collapsed .sidebar-link-badge {
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+}
+
+.badge-purple {
+  background: #ffffff;
+  color: #7c3aed;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.badge-amber {
+  background: #f59e0b;
+  color: #000000;
+}
+
+.sidebar-link-badge.badge-dot {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #000000;
+}
+
+/* ─── Bottom Actions (Help & Session) matching ArtNest ? Help ─── */
+.sidebar-footer {
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.sidebar-footer-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+}
+
+.sidebar-footer-item {
+  width: 100%;
+  display: flex;
+}
+
+.sidebar-footer-link {
+  width: calc(100% - 28px);
+  height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px 0 20px;
+  background: transparent;
+  border: none;
+  color: #71717a;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 0 21px 21px 0;
+  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              padding 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              margin 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              border-radius 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.2s ease,
+              color 0.2s ease;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.admin-sidebar.collapsed .sidebar-footer-link {
+  width: 48px;
+  margin: 0 auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+.sidebar-footer-link span {
+  white-space: nowrap;
+  opacity: 1;
+  max-width: 120px;
+  transform: translateX(0);
+  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              max-width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.admin-sidebar.collapsed .sidebar-footer-link span {
+  opacity: 0;
+  max-width: 0;
+  transform: translateX(-10px);
+  pointer-events: none;
+}
+
+.sidebar-footer-link:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sidebar-footer-link.website-link:hover {
+  color: #a855f7;
+}
+
+.sidebar-footer-link.logout-link:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.1);
+}

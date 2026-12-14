@@ -94,7 +94,7 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         accessibilityLabel={title}
       >
         <View style={styles.optionIconBox}>
-          <IconComponent size={22} color="rgba(255, 255, 255, 0.6)" strokeWidth={2} />
+          <IconComponent size={22} color="#FFFFFF" strokeWidth={2} />
         </View>
         <View style={styles.optionContent}>
           <View style={styles.optionHeaderRow}>
@@ -113,7 +113,7 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         </View>
         <View style={styles.checkCircleWrapper}>
           {isSelected ? (
-            <CheckCircle2 size={22} color="#007AFF" />
+            <CheckCircle2 size={22} color="#FFFFFF" />
           ) : (
             <View style={styles.unselectedRing} />
           )}
@@ -140,8 +140,8 @@ const styles = StyleSheet.create({
       : {}),
   },
   optionCardSelected: {
-    borderColor: '#007AFF',
-    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+    borderColor: 'rgba(255, 255, 255, 0.45)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
   },
   optionIconBox: {
     width: 24,
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   tagBadgeSelected: {
-    backgroundColor: 'rgba(0, 122, 255, 0.25)',
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
   },
   tagBadgeText: {
     fontFamily: APPLE_FONT_FAMILY,
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   tagBadgeTextSelected: {
-    color: '#007AFF',
+    color: '#FFFFFF',
   },
   optionSubtitle: {
     fontFamily: APPLE_FONT_FAMILY,

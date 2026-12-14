@@ -1,9 +1,9 @@
 /* ---- JellyRadio.css ---- */
 .jelly-radio {
   --jr-chip: #27272a;
-  --jr-active: #007aff;
+  --jr-active: #ffffff;
   --jr-text: rgba(255, 255, 255, 0.7);
-  --jr-active-text: #ffffff;
+  --jr-active-text: #000000;
   --jr-gap: 8px;
   --jr-radius: 18px;
   --jr-h: 36px;

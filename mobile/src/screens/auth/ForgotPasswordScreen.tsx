@@ -14,7 +14,7 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Mail, ArrowLeft, CheckCircle, HelpCircle } from '../../components/icons';
+import { Mail, ChevronLeft, CheckCircle, HelpCircle } from '../../components/icons';
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { apiClient } from '../../api/client';
 
@@ -75,7 +75,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
             accessibilityRole="button"
             accessibilityLabel="Back to Login"
           >
-            <ArrowLeft size={20} color={colors.text} />
+            <ChevronLeft size={20} color="#FFFFFF" strokeWidth={2.4} />
             <Text style={styles.backText}>Back to Sign In</Text>
           </TouchableOpacity>
 

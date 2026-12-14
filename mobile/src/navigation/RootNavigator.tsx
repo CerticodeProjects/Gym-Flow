@@ -1,8 +1,11 @@
 import React, { useEffect } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Easing } from 'react-native';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabNavigationOptions,
+} from '@react-navigation/bottom-tabs';
 
 import { useAuthStore } from '../store/authStore';
 import { colors } from '../theme';
@@ -33,6 +36,7 @@ import { WorkoutHistoryScreen } from '../screens/WorkoutHistoryScreen';
 import { AiWorkoutGenerateScreen } from '../screens/AiWorkoutGenerateScreen';
 import { StreakScreen } from '../screens/StreakScreen';
 import { ExerciseDetailScreen } from '../screens/ExerciseDetailScreen';
+import { AccountDetailsScreen } from '../screens/AccountDetailsScreen';
 
 import type { RootStackParamList, AuthStackParamList, MainTabParamList } from './types';
 
@@ -43,16 +47,16 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const AuthNavigator: React.FC = () => {
   return (
     <AuthStack.Navigator
-      initialRouteName="Welcome"
+      initialRouteName="Login"
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
         animation: 'fade',
       }}
     >
-      <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
-      <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />
       <AuthStack.Screen name="Login" component={LoginScreen} />
+      <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />
+      <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
       <AuthStack.Screen
         name="ProfileSetup"
         component={ProfileSetupScreen}
@@ -64,6 +68,41 @@ const AuthNavigator: React.FC = () => {
   );
 };
 
+
+type SceneStyleInterpolator = NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']>;
+
+const appleTabSceneInterpolator: SceneStyleInterpolator = ({ current }) => {
+  const { progress } = current;
+
+  // Buttery-smooth crossfade
+  const opacity = progress.interpolate({
+    inputRange: [-1, -0.6, 0, 0.6, 1],
+    outputRange: [0, 0.35, 1, 0.35, 0],
+    extrapolate: 'clamp',
+  });
+
+  // Spatial directional glide: subtle 28px slide in the direction of the tab
+  const translateX = progress.interpolate({
+    inputRange: [-1, 0, 1],
+    outputRange: [-28, 0, 28],
+    extrapolate: 'clamp',
+  });
+
+  // Micro-scale depth: 0.985 -> 1.0 -> 0.985 for tactile feel
+  const scale = progress.interpolate({
+    inputRange: [-1, 0, 1],
+    outputRange: [0.985, 1, 0.985],
+    extrapolate: 'clamp',
+  });
+
+  return {
+    sceneStyle: {
+      opacity,
+      transform: [{ translateX }, { scale }],
+    },
+  };
+};
+
 const MainTabNavigator: React.FC = () => {
   return (
     <Tab.Navigator
@@ -71,6 +110,14 @@ const MainTabNavigator: React.FC = () => {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
+        sceneStyleInterpolator: appleTabSceneInterpolator,
+        transitionSpec: {
+          animation: 'timing',
+          config: {
+            duration: 260,
+            easing: Easing.bezier(0.25, 1, 0.35, 1),
+          },
+        },
       }}
     >
       <Tab.Screen name="DashboardTab" component={DashboardScreen} />
@@ -141,7 +188,7 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen name="NutritionScreen" component={NutritionScreen} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="BarcodeScannerScreen" component={BarcodeScannerScreen} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="AiFoodScannerScreen" component={AiFoodScannerScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="WaterIntakeScreen" component={WaterIntakeScreen} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="WaterIntakeScreen" component={WaterIntakeScreen} options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="AiCoachScreen" component={AiCoachScreen} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="WorkoutSelectScreen" component={WorkoutSelectScreen} options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="CustomWorkoutDetailScreen" component={CustomWorkoutDetailScreen} options={{ animation: 'slide_from_right' }} />
@@ -149,6 +196,7 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen name="AiWorkoutGenerateScreen" component={AiWorkoutGenerateScreen} options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="StreakScreen" component={StreakScreen} options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="ExerciseDetailScreen" component={ExerciseDetailScreen} options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="AccountDetailsScreen" component={AccountDetailsScreen} options={{ animation: 'slide_from_right' }} />
           </>
         )}
       </Stack.Navigator>

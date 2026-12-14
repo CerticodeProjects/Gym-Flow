@@ -10,12 +10,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
-  ArrowLeft,
   Dumbbell,
   Repeat,
   Timer,
   Lightbulb,
 } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { WorkoutIllustration } from '../components/WorkoutIllustration';
 import { workoutAssetMap } from '../assets/workoutAssetMap';
 import type { MergedWorkout } from '../types';
@@ -61,20 +61,17 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.topBar}>
-          <TouchableOpacity
+          <BackButton
             style={styles.backButton}
+            color="#EC6B3D"
             onPress={handleBack}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityRole="button"
             accessibilityLabel="Go back"
-          >
-            <ArrowLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          />
           <Text style={styles.topBarTitle}>Workout Details</Text>
           <View style={styles.topBarRightSpacer} />
         </View>
         <View style={styles.emptyContainer}>
-          <Dumbbell size={48} color="rgba(255, 255, 255, 0.4)" />
+          <Dumbbell size={48} color="#EC6B3D" />
           <Text style={styles.emptyText}>Exercise information not found.</Text>
         </View>
       </SafeAreaView>
@@ -108,35 +105,29 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
       >
         {/* Navigation Top Bar */}
         <View style={styles.topBar}>
-          <TouchableOpacity
+          <BackButton
             style={styles.backButton}
+            color="#EC6B3D"
             onPress={handleBack}
-            accessibilityRole="button"
             accessibilityLabel="Back to workouts"
-          >
-            <ArrowLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          />
           <Text style={styles.topBarTitle}>Workout Details</Text>
           <View style={styles.topBarRightSpacer} />
         </View>
 
         {/* Hero Line-Art Illustration */}
         <View style={styles.heroContainer}>
-          {workout.slug && workoutAssetMap[workout.slug] ? (
-            <WorkoutIllustration
-              slug={workout.slug}
-              interactive={true}
-              autoPlay={true}
-              loopIntervalMs={650}
-              size={240}
-              backgroundColor="#FFFFFF"
-              containerStyle={styles.heroIllustrationContainer}
-            />
-          ) : (
-            <View style={styles.fallbackIconWrap}>
-              <Dumbbell size={64} color="#0A0A0A" />
-            </View>
-          )}
+          <WorkoutIllustration
+            slug={workout.slug}
+            title={workout.title}
+            category={workout.category}
+            interactive={true}
+            autoPlay={true}
+            loopIntervalMs={650}
+            size={240}
+            backgroundColor="#FFFFFF"
+            containerStyle={styles.heroIllustrationContainer}
+          />
         </View>
 
         {/* Content Details */}
@@ -158,19 +149,19 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
           {/* Core Target Specs: Sets, Reps, Rest Time */}
           <View style={styles.specsRow}>
             <View style={styles.specCard}>
-              <Dumbbell size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Dumbbell size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{setsCount} Sets</Text>
               <Text style={styles.specLabel}>TARGET SETS</Text>
             </View>
 
             <View style={styles.specCard}>
-              <Repeat size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Repeat size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{repsFormatted}</Text>
               <Text style={styles.specLabel}>TARGET REPS</Text>
             </View>
 
             <View style={styles.specCard}>
-              <Timer size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Timer size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{restTime}</Text>
               <Text style={styles.specLabel}>REST TIME</Text>
             </View>
@@ -179,7 +170,7 @@ export const ExerciseDetailScreen: React.FC<ExerciseDetailScreenProps> = ({
           {/* Description & Technique Tips Card */}
           <View style={styles.techniqueCard}>
             <View style={styles.techniqueHeader}>
-              <Lightbulb size={16} color="#FFFFFF" />
+              <Lightbulb size={16} color="#EC6B3D" />
               <Text style={styles.techniqueTitle}>Description & Technique</Text>
             </View>
             <Text style={styles.techniqueText}>{description}</Text>
@@ -257,7 +248,7 @@ const styles = StyleSheet.create({
   },
   category: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: '#EC6B3D',
     letterSpacing: 0.5,
     fontWeight: '800',
     fontFamily: APPLE_FONT_FAMILY,

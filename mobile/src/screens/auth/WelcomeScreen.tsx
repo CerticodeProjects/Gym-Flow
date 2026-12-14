@@ -5,67 +5,78 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
-  SafeAreaView,
   StatusBar,
   Animated,
   Easing,
   Platform,
+  Dimensions,
 } from 'react-native';
-import { DarkVeil } from '../../components/DarkVeil';
-import { Zap } from '../../components/icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { colors, typography, spacing, borderRadius } from '../../theme';
-import { GlassmorphismSlider } from '../../components/GlassmorphismSlider';
 import { useAuthStore } from '../../store/authStore';
-import { useDevMockStore } from '../../store/devMockStore';
-import { apiClient, setAuthToken } from '../../api/client';
+import { apiClient } from '../../api/client';
+import { colors, typography, spacing, borderRadius } from '../../theme';
 
 interface WelcomeScreenProps {
+  route?: {
+    params?: {
+      googleUser?: any;
+      googleToken?: string;
+      generatedWorkout?: any;
+    };
+  };
   navigation: any;
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ navigation }) => {
-  const [isNavigating, setIsNavigating] = useState(false);
-  const setAuth = useAuthStore((state) => state.setAuth);
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-  // Smooth entrance animations
+// 6 local gym & fitness lifestyle photographic assets
+const TILE_IMAGES = [
+  require('../../../assets/welcome/smartwatch.jpg'),
+  require('../../../assets/welcome/dumbbells.jpg'),
+  require('../../../assets/welcome/running.jpg'),
+  require('../../../assets/welcome/kettlebell.jpg'),
+  require('../../../assets/welcome/headphones.jpg'),
+  require('../../../assets/welcome/barbell.jpg'),
+];
+
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ route, navigation }) => {
+  const insets = useSafeAreaInsets();
+  const [isNavigating, setIsNavigating] = useState(false);
+  const googleUser = route?.params?.googleUser;
+  const googleToken = route?.params?.googleToken;
+  const generatedWorkout = route?.params?.generatedWorkout;
+
+  // Entrance animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(24)).current;
-  const heroFadeAnim = useRef(new Animated.Value(0)).current;
-  const bottomSlideAnim = useRef(new Animated.Value(30)).current;
+  const collageScaleAnim = useRef(new Animated.Value(0.96)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 450,
+        duration: 500,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 450,
+        duration: 500,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
-      Animated.timing(heroFadeAnim, {
+      Animated.timing(collageScaleAnim, {
         toValue: 1,
-        duration: 600,
-        delay: 150,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-      Animated.timing(bottomSlideAnim, {
-        toValue: 0,
-        duration: 550,
-        delay: 200,
+        duration: 650,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
-  }, [fadeAnim, slideAnim, heroFadeAnim, bottomSlideAnim]);
+  }, [fadeAnim, slideAnim, collageScaleAnim]);
 
-  const handleStartOnboarding = () => {
+  const handleEnterGymFlow = async () => {
     if (isNavigating) return;
     setIsNavigating(true);
     try {
@@ -74,157 +85,170 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ navigation }) => {
       // Ignore
     }
 
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 200,
-        easing: Easing.in(Easing.ease),
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-    ]).start(() => {
-      navigation.navigate('Onboarding');
-      setIsNavigating(false);
-      fadeAnim.setValue(1);
-    });
+    const token = googleToken || 'gymflow-token';
+    const user = {
+      ...(googleUser || {}),
+      id: googleUser?.id || 1,
+      name: googleUser?.name || 'GymFlow Member',
+      email: googleUser?.email || 'member@gymflow.com',
+      role: (googleUser?.role || 'member') as 'member' | 'coach' | 'admin',
+      must_change_password: false,
+      is_profile_completed: true,
+    };
+
+    if (token && token !== 'gymflow-token') {
+      try {
+        await apiClient.patch(
+          '/api/v1/member/profile',
+          {
+            name: user.name,
+            fitness_goal: user.fitness_goal,
+            body_type: user.body_type,
+            fitness_level: user.fitness_level,
+            days_per_week: user.days_per_week,
+            training_type: user.training_type,
+            is_profile_completed: true,
+          },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+      } catch {
+        // Offline or demo fallback
+      }
+    }
+
+    await useAuthStore.getState().setAuth(token, user, false);
+    setIsNavigating(false);
   };
 
-  const handleGoToLogin = () => {
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {
-      // Ignore
-    }
-    navigation.navigate('Login');
-  };
-
-  const handleDevDirectHome = async () => {
-    try {
-      const response = await apiClient.post(
-        '/api/v1/auth/login',
-        {
-          email: 'jane.doe@gymflow.test',
-          password: 'Password123!',
-        },
-        { timeout: 2500 }
-      );
-      const { token, user } = response.data;
-      await setAuth(token, user, false);
-    } catch {
-      useDevMockStore.getState().setMockEnabled(true);
-      const fallbackUser = {
-        id: 1,
-        name: 'Jane Doe',
-        email: 'jane.doe@gymflow.test',
-        role: 'member' as const,
-        must_change_password: false,
-      };
-      setAuthToken('dev-offline-token-gymflow');
-      await setAuth('dev-offline-token-gymflow', fallbackUser, false);
-    }
-  };
+  // Dimensions for the tilted collage
+  const collageHeight = Math.round(SCREEN_HEIGHT * 0.56);
+  const tileSize = Math.round(SCREEN_WIDTH * 0.38);
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" />
+      <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
 
-      {/* Luminous Animated Dark Veil Background (Silk Folds in Pure White - Matching Homescreen) */}
-      <DarkVeil
-        speed={0.35}
-        warpAmount={0.25}
-        noiseIntensity={0.01}
-        whiteMode={true}
-      />
+      {/* Top Overlaid Navigation Header (Brand Wordmark) */}
+      <Animated.View
+        style={[
+          styles.topBar,
+          {
+            paddingTop: insets.top > 0 ? insets.top + 8 : 20,
+            opacity: fadeAnim,
+          },
+        ]}
+      >
+        <View style={styles.brandRow}>
+          <Image
+            source={require('../../../assets/gymflow-wordmark.png')}
+            style={styles.wordmark}
+            tintColor="#FFFFFF"
+            resizeMode="contain"
+          />
+        </View>
+      </Animated.View>
 
-      <SafeAreaView style={styles.safeArea}>
-        {/* Top bar with brand & Dev Bypass pill */}
+      {/* Top Zone (~60%): Diagonal Rotated Collage */}
+      <View style={[styles.collageWrapper, { height: collageHeight }]}>
         <Animated.View
           style={[
-            styles.topBar,
+            styles.rotatedGridContainer,
             {
-              opacity: fadeAnim,
-              transform: [{ translateY: slideAnim }],
+              transform: [
+                { rotate: '-26deg' },
+                { scale: collageScaleAnim },
+              ],
             },
           ]}
         >
-          <View style={styles.brandRow}>
-            <Image
-              source={require('../../../assets/gymflow-wordmark.png')}
-              style={styles.wordmark}
-              tintColor="#FFFFFF"
-              resizeMode="contain"
-            />
+          {/* Column 1 */}
+          <View style={[styles.tileColumn, { marginTop: 24 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[0]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[1]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[2]} style={styles.tileImage} resizeMode="cover" />
+            </View>
           </View>
 
-          <TouchableOpacity
-            onPress={handleDevDirectHome}
-            style={styles.devBadge}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Dev Mode quick bypass to home"
-          >
-            <Zap size={11} color="#FFD600" style={{ marginRight: 4 }} />
-            <Text style={styles.devBadgeText}>SKIP</Text>
-          </TouchableOpacity>
+          {/* Column 2 (Staggered offset) */}
+          <View style={[styles.tileColumn, { marginTop: -46 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[3]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[4]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[5]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+          </View>
+
+          {/* Column 3 */}
+          <View style={[styles.tileColumn, { marginTop: 12 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[1]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[0]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={TILE_IMAGES[2]} style={styles.tileImage} resizeMode="cover" />
+            </View>
+          </View>
         </Animated.View>
 
-        {/* Motivational Gym App Hero Content */}
-        <View style={styles.content}>
-          <Animated.View
-            style={[
-              styles.quoteBlock,
-              {
-                opacity: heroFadeAnim,
-                transform: [{ translateY: slideAnim }],
-              },
-            ]}
-          >
-            <Text style={styles.heading}>
-              Transform your body.{'\n'}
-              Elevate your mind.
-            </Text>
+        {/* Soft bottom gradient fade seamlessly blending collage into dark background */}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.82)', '#000000']}
+          locations={[0, 0.42, 0.76, 1.0]}
+          style={styles.collageGradient}
+          pointerEvents="none"
+        />
+      </View>
 
-            <Text style={styles.subheading}>
-              Consistency is where champions are forged. Step forward, put in the work, and unleash your ultimate potential.
-            </Text>
-          </Animated.View>
+      {/* Bottom Zone (~40%): Centered Text & Action Area */}
+      <Animated.View
+        style={[
+          styles.bottomZone,
+          {
+            paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 24,
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          },
+        ]}
+      >
+        {/* Centered Headlines */}
+        <View style={styles.textContent}>
+          <Text style={styles.heading}>
+            {googleUser?.name
+              ? `Welcome,\n${googleUser.name.split(' ')[0]}!`
+              : `Transform your body.\nElevate your mind.`}
+          </Text>
 
-          {/* Spacer pushing controls into dark bottom half */}
-          <View style={{ flex: 1 }} />
-
-          {/* Interactive Slide to Get Started */}
-          <Animated.View
-            style={[
-              styles.bottomSection,
-              {
-                opacity: fadeAnim,
-                transform: [{ translateY: bottomSlideAnim }],
-              },
-            ]}
-          >
-            <Text style={styles.sliderInstruction}>
-              Slide right to begin your onboarding
-            </Text>
-
-            <GlassmorphismSlider
-              label="Slide to Get Started"
-              completedLabel="Starting Onboarding..."
-              isLoading={isNavigating}
-              onComplete={handleStartOnboarding}
-            />
-
-            {/* Already a member shortcut */}
-            <TouchableOpacity
-              style={styles.loginLink}
-              onPress={handleGoToLogin}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.loginLinkText}>
-                Already a member? <Text style={styles.loginLinkHighlight}>Sign In</Text>
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
+          <Text style={styles.subheading}>
+            {generatedWorkout
+              ? `Your personalized training routine is ready. Step forward, put in the work, and unleash your ultimate potential.`
+              : `Consistency is where champions are forged. Step forward, put in the work, and unleash your ultimate potential.`}
+          </Text>
         </View>
-      </SafeAreaView>
+
+        {/* Action Controls */}
+        <View style={styles.actionArea}>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={handleEnterGymFlow}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Get Started with GymFlow"
+          >
+            <Text style={styles.primaryButtonText}>Get Started</Text>
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
     </View>
   );
 };
@@ -235,15 +259,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     overflow: 'hidden',
   },
-  safeArea: {
-    flex: 1,
-  },
   topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
   },
   brandRow: {
@@ -251,77 +276,104 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   wordmark: {
-    height: 38,
-    width: 175,
+    height: 32,
+    width: 148,
   },
-  devBadge: {
-    flexDirection: 'row',
+  collageWrapper: {
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  rotatedGridContainer: {
+    position: 'absolute',
+    width: SCREEN_WIDTH * 1.6,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  tileColumn: {
+    flexDirection: 'column',
+    gap: 12,
+  },
+  tile: {
+    borderRadius: 28,
+    overflow: 'hidden',
+    backgroundColor: '#121214',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 4,
   },
-  devBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+  tileImage: {
+    width: '100%',
+    height: '100%',
   },
-  content: {
+  collageGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 160,
+  },
+  bottomZone: {
     flex: 1,
-    paddingHorizontal: spacing.xl,
     justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
   },
-  quoteBlock: {
-    marginTop: spacing.xxl,
-    paddingRight: spacing.md,
+  textContent: {
+    alignItems: 'center',
+    width: '100%',
+    paddingTop: spacing.xs,
   },
   heading: {
-    fontSize: 34,
-    lineHeight: 42,
+    fontSize: 30,
+    lineHeight: 36,
     fontFamily: typography.fonts.headingBold,
     fontWeight: '800',
     color: '#FFFFFF',
+    textAlign: 'center',
     letterSpacing: -0.6,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
   },
   subheading: {
-    fontSize: typography.sizes.base,
+    fontSize: typography.sizes.sm,
     fontFamily: typography.fonts.body,
-    lineHeight: 23,
+    lineHeight: 20,
     color: '#A1A1AA',
-    fontWeight: '400',
+    textAlign: 'center',
     maxWidth: 320,
   },
-  bottomSection: {
-    paddingBottom: spacing.xl,
+  actionArea: {
+    width: '100%',
+    alignItems: 'center',
+    paddingTop: spacing.xs,
   },
-  sliderInstruction: {
-    fontSize: typography.sizes.sm,
-    fontFamily: typography.fonts.body,
-    color: 'rgba(255, 255, 255, 0.50)',
-    textAlign: 'center',
-    marginBottom: spacing.xs,
-    letterSpacing: 0.3,
-  },
-  loginLink: {
+  primaryButton: {
+    backgroundColor: '#FFFFFF',
+    width: '100%',
+    height: 56,
+    borderRadius: borderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.md,
-    marginTop: spacing.xs,
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 6,
   },
-  loginLinkText: {
-    fontSize: typography.sizes.sm,
-    fontFamily: typography.fonts.body,
-    color: '#8A8A8E',
-  },
-  loginLinkHighlight: {
+  primaryButtonText: {
+    color: '#000000',
+    fontSize: 16,
     fontFamily: typography.fonts.headingBold,
-    color: '#FFD600',
     fontWeight: '700',
-    textDecorationLine: 'underline',
+    letterSpacing: 0.3,
   },
 });

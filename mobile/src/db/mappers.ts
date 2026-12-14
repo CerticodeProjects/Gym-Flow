@@ -111,6 +111,9 @@ export function rowToSession(row: any): Session {
     status: row.status as Session['status'],
     can_cancel: canCancel,
     checked_in: Boolean(row.checked_in),
+    is_booked: Boolean(row.is_booked ?? canCancel),
+    capacity: row.capacity ?? 20,
+    booked_count: row.booked_count ?? 0,
   };
 }
 
@@ -129,8 +132,8 @@ export function sessionToRow(session: Session): Record<string, any> {
     location: session.location,
     starts_at: session.starts_at,
     ends_at: session.ends_at,
-    capacity: 20,
-    booked_count: 0,
+    capacity: session.capacity ?? 20,
+    booked_count: session.booked_count ?? 0,
     is_cancelled: isCancelled ? 1 : 0,
     status: session.status,
     can_cancel: session.can_cancel ? 1 : 0,

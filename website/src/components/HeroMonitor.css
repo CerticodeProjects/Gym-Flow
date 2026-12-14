@@ -1,0 +1,410 @@
+/* =============================================================
+   HeroMonitor.css — Studio Display with Tracker Workspace UI
+   Matches luminous white/indigo laser glow & crisp macOS layout
+   ============================================================= */
+
+.hero-monitor-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+  user-select: none;
+}
+
+/* Vivid Top White-Indigo Laser Aura Glow */
+.hero-monitor-top-glow {
+  position: absolute;
+  top: -38px;
+  left: 4%;
+  right: 4%;
+  height: 120px;
+  background: radial-gradient(
+    ellipse at 50% 95%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(129, 140, 248, 0.65) 30%,
+    rgba(79, 70, 229, 0.45) 58%,
+    transparent 82%
+  );
+  filter: blur(26px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Ambient Diffused Halo around Top & Side Edges */
+.hero-monitor-glow {
+  position: absolute;
+  top: -12px;
+  left: -18px;
+  right: -18px;
+  bottom: 12%;
+  background: radial-gradient(
+    ellipse at 50% 25%,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(99, 102, 241, 0.48) 38%,
+    rgba(56, 71, 255, 0.28) 62%,
+    rgba(0, 0, 0, 0) 80%
+  );
+  filter: blur(44px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Floating Studio Monitor Chassis */
+.hero-monitor-body.floating-clean-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background: linear-gradient(175deg, #1d1b26 0%, #121118 45%, #0c0b10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  padding: 7px 7px 9px 7px;
+  box-shadow:
+    0 36px 90px -20px rgba(0, 0, 0, 0.96),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Top Bezel Camera Dot */
+.hero-monitor-camera-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  margin: 0 auto 6px;
+  box-shadow: inset 0 0 2px rgba(99, 102, 241, 0.8);
+}
+
+/* Inner High-Density Screen */
+.hero-monitor-screen {
+  background: #0b0a0f;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 13px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.7);
+  aspect-ratio: 16 / 9.8;
+}
+
+/* ─── Tracker Window UI ─── */
+.tracker-window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #0d0c12;
+  color: #f4f4f5;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.tracker-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.015);
+  flex: none;
+}
+
+.tracker-traffic-lights {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 60px;
+}
+
+.traffic-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.traffic-dot.red { background: #ff5f57; }
+.traffic-dot.yellow { background: #febc2e; }
+.traffic-dot.green { background: #28c840; }
+
+.tracker-window-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #a1a1aa;
+  letter-spacing: 0.01em;
+}
+
+.tracker-titlebar-spacer {
+  width: 60px;
+}
+
+/* ─── Split Body: Sidebar + Main ─── */
+.tracker-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.tracker-sidebar {
+  width: 136px;
+  flex: none;
+  padding: 14px 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.tracker-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a1a1aa;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tracker-nav-item:hover {
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tracker-nav-item.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.tracker-nav-icon {
+  flex: none;
+  opacity: 0.8;
+}
+
+.tracker-nav-item.active .tracker-nav-icon {
+  opacity: 1;
+}
+
+.tracker-nav-icon.analytics-accent {
+  color: #f43f5e;
+  opacity: 1;
+}
+
+/* ─── Right Main Workspace ─── */
+.tracker-main {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 16px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.tracker-main-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.tracker-heading-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tracker-heading {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.tracker-count {
+  font-size: 13px;
+  font-weight: 500;
+  color: #71717a;
+}
+
+.tracker-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tracker-inline-search {
+  width: 110px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11.5px;
+  outline: none;
+}
+
+.tracker-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #71717a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tracker-icon-btn:hover {
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ─── List Rows ─── */
+.tracker-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.tracker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 0.15s ease;
+}
+
+.tracker-row:last-child {
+  border-bottom: none;
+}
+
+.tracker-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tracker-row-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tracker-status-icon {
+  flex: none;
+}
+
+.tracker-status-icon.is-priority {
+  color: #fbbf24;
+}
+
+.tracker-status-icon.is-todo {
+  color: #71717a;
+}
+
+.tracker-status-icon.is-progress {
+  color: #71717a;
+}
+
+.tracker-status-icon.is-done {
+  color: #818cf8;
+  fill: rgba(129, 140, 248, 0.22);
+}
+
+.tracker-row-title {
+  font-size: 12.2px;
+  font-weight: 450;
+  color: #e4e4e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tracker-row-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.tracker-row-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  color: #71717a;
+  letter-spacing: 0.02em;
+}
+
+.tracker-row-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+}
+
+.tracker-row-badge.badge-ai {
+  background: rgba(139, 92, 246, 0.2);
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  color: #c4b5fd;
+}
+
+.tracker-row-badge.badge-gf {
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  color: #93c5fd;
+}
+
+.tracker-row-badge.badge-aq {
+  background: rgba(6, 182, 212, 0.2);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  color: #67e8f9;
+}
+
+.tracker-row-badge.badge-pro {
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #a5b4fc;
+}
+
+.tracker-row-badge.badge-bot {
+  background: rgba(168, 85, 247, 0.2);
+  border: 1px solid rgba(192, 132, 252, 0.4);
+  color: #d8b4fe;
+}
+
+@media (max-width: 640px) {
+  .tracker-sidebar {
+    width: 118px;
+    padding: 10px 6px;
+  }
+  .tracker-main {
+    padding: 12px 12px;
+  }
+  .tracker-row-code {
+    display: none;
+  }
+}

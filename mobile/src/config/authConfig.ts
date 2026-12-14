@@ -15,7 +15,7 @@ export const GOOGLE_AUTH_CONFIG = {
   webClientId:
     process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ||
     Constants.expoConfig?.extra?.googleWebClientId ||
-    '1080429854200-81nnap4m1c6euq5jtf6tvl3l9pqgab1j.apps.googleusercontent.com',
+    '169743966623-vgg6dq8bv0on98odos7f48f287heehq8.apps.googleusercontent.com',
   iosClientId:
     process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ||
     Constants.expoConfig?.extra?.googleIosClientId ||

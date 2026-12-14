@@ -102,8 +102,8 @@ export const BarcodeChoiceModal: React.FC<BarcodeChoiceModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Camera"
             >
-              <View style={[styles.choiceIconBox, { backgroundColor: 'rgba(48, 209, 88, 0.12)' }]}>
-                <Camera color="#30D158" size={22} strokeWidth={2.2} />
+              <View style={[styles.choiceIconBox, { backgroundColor: 'rgba(74, 222, 128, 0.14)' }]}>
+                <Camera color="#4ADE80" size={22} strokeWidth={2.2} />
               </View>
               <View style={styles.choiceTextContainer}>
                 <Text style={styles.choiceCardTitle}>Camera Scanner</Text>

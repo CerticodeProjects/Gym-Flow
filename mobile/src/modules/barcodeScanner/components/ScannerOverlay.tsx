@@ -14,7 +14,8 @@ import {
   Dimensions,
   Easing,
 } from 'react-native';
-import { ArrowLeft, Zap, ZapOff } from '../../../components/icons';
+import { Zap, ZapOff } from '../../../components/icons';
+import { BackButton } from '../../../components/BackButton';
 import { colors, typography, borderRadius } from '../../../theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -65,14 +66,10 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
     <View style={styles.container} pointerEvents="box-none">
       {/* Top Controls Toolbar */}
       <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.circleButton}
+        <BackButton
           onPress={onClose}
           accessibilityLabel="Back"
-          accessibilityRole="button"
-        >
-          <ArrowLeft color={colors.text} size={22} />
-        </TouchableOpacity>
+        />
 
         <View style={styles.titleContainer}>
           <Text style={styles.titleText}>{title}</Text>

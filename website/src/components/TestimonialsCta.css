@@ -1,0 +1,162 @@
+/* ─────────────────────────────────────────────────────────────
+   TestimonialsCta.css — Conversion CTA Card Below Testimonials
+   Monochromatic Obsidian Dunes Graphic Card
+   ───────────────────────────────────────────────────────────── */
+
+.testimonials-cta-section {
+  position: relative;
+  width: 100%;
+  padding: 10px 24px 80px;
+  background-color: #000000;
+  z-index: 2;
+}
+
+.testimonials-cta-container {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+}
+
+.testimonials-cta-card {
+  position: relative;
+  width: 100%;
+  min-height: 380px;
+  padding: 70px 24px 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background-color: #0d0d10;
+  background: radial-gradient(circle at 50% 30%, #18181b 0%, #0d0d10 75%);
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+.testimonials-cta-dunes-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0.95;
+}
+
+.testimonials-cta-content {
+  position: relative;
+  z-index: 2;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.testimonials-cta-title {
+  font-size: clamp(2.3rem, 4.5vw, 3.4rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #ffffff;
+  margin: 0 0 16px 0;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.8);
+}
+
+.testimonials-cta-subtitle {
+  font-size: 0.98rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.78);
+  max-width: 540px;
+  margin: 0 auto 32px auto;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+
+.testimonials-cta-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.testimonials-cta-btn-primary {
+  background: #ffffff;
+  color: #000000;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 12px 24px;
+  border-radius: 999px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.testimonials-cta-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 28px rgba(255, 255, 255, 0.25);
+  background: #e4e4e7;
+}
+
+.testimonials-cta-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 12px 24px;
+  border-radius: 999px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.testimonials-cta-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-2px);
+}
+
+@media (max-width: 768px) {
+  .testimonials-cta-section {
+    padding: 10px 16px 60px;
+  }
+
+  .testimonials-cta-card {
+    padding: 50px 20px 60px;
+    min-height: 320px;
+    border-radius: 20px;
+  }
+}
+
+@media (max-width: 540px) {
+  .testimonials-cta-card {
+    padding: 40px 16px 50px;
+  }
+
+  .testimonials-cta-actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 12px;
+  }
+
+  .testimonials-cta-btn-primary,
+  .testimonials-cta-btn-secondary {
+    width: 100%;
+    justify-content: center;
+  }
+}

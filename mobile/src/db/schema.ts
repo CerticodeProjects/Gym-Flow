@@ -180,8 +180,10 @@ CREATE TABLE IF NOT EXISTS ChatMessage (
   role TEXT NOT NULL,
   content TEXT NOT NULL,
   timestamp TEXT NOT NULL,
-  session_id TEXT NOT NULL
+  session_id TEXT NOT NULL,
+  user_id TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_chat_message_user_session ON ChatMessage (user_id, session_id);
 `;
 
 export const FULL_SCHEMA_DDL = `

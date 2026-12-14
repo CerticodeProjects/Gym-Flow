@@ -296,8 +296,8 @@ GymFlow utilizes a robust client-server synchronizer documented in [`CONTRACT.md
 ## 👥 Authors & Team
 
 Developed with precision for **GymFlow**:
-* **Lead Architect & Developer:** [Janver P. Manlapaz](https://github.com/janveryuu)
-* **Repository:** [janveryuu/GymFlow](https://github.com/janveryuu/GymFlow)
+* **Lead Architect & Developer:** [Christian C. Roldan](https://github.com/tianysideup)
+* **Repository:** [CerticodeProjects/Gym-Flow](https://github.com/CerticodeProjects/Gym-Flow)
 * **Organization:** GymFlow Engineering Team
 
 ---

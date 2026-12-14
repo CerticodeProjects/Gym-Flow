@@ -1,11 +1,17 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { ChevronLeft, Lock } from '../icons';
+import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { Lock } from '../icons';
+import { BackButton } from '../BackButton';
+import { colors, typography, borderRadius } from '../../theme';
 
 interface ProfileRequiredGateProps {
   onBack: () => void;
   onNavigateProfileSetup: () => void;
 }
+
+const APPLE_FONT_FAMILY = Platform.OS === 'web'
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 export const ProfileRequiredGate: React.FC<ProfileRequiredGateProps> = ({
   onBack,
@@ -13,18 +19,15 @@ export const ProfileRequiredGate: React.FC<ProfileRequiredGateProps> = ({
 }) => {
   return (
     <View style={styles.container}>
-      <View style={styles.navBar}>
-        <TouchableOpacity
+      {/* Header: Back Button & Title on the Same Row */}
+      <View style={styles.headerRow}>
+        <BackButton
+          style={styles.backButton}
+          color="#4ADE80"
           onPress={onBack}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityRole="button"
           accessibilityLabel="Go back"
-          style={styles.navBackBtn}
-        >
-          <ChevronLeft color="#0A84FF" size={26} strokeWidth={2.4} />
-        </TouchableOpacity>
-        <Text style={styles.navTitle}>Nutrition</Text>
-        <View style={{ width: 44 }} />
+        />
+        <Text style={styles.headerTitle}>Nutrition</Text>
       </View>
 
       <View style={styles.gateContainer}>
@@ -67,26 +70,30 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
   },
-  navBar: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    height: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 12,
   },
-  navBackBtn: {
-    width: 44,
-    height: 44,
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'flex-start',
   },
-  navTitle: {
-    fontSize: 17,
+  headerTitle: {
+    fontSize: 28,
     fontWeight: '700',
+    letterSpacing: -0.2,
     color: '#FFFFFF',
-    letterSpacing: -0.4,
+    fontFamily: APPLE_FONT_FAMILY,
   },
   gateContainer: {
     flex: 1,

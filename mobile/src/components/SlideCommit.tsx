@@ -36,10 +36,8 @@ export interface SlideCommitProps {
 const PAD = 4;
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 export const SlideCommit: React.FC<SlideCommitProps> = ({
   label = 'Slide to confirm',

@@ -36,7 +36,7 @@ export async function authenticateWithGoogleBackend(payload: {
     const res = await apiClient.post<GoogleAuthResponsePayload>(
       '/api/v1/auth/google',
       payload,
-      { timeout: 8000 }
+      { timeout: 15000 }
     );
 
     const { token, user } = res.data;

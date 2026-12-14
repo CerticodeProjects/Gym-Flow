@@ -23,12 +23,12 @@ import {
   Check,
   X,
   ChevronRight,
-  History,
   Plus,
   Archive,
   RotateCcw,
 } from '../components/icons';
 import { colors, typography, borderRadius } from '../theme';
+import { BackButton } from '../components/BackButton';
 import { WorkoutCardSkeleton } from '../components/SkeletonLoader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorCard } from '../components/ErrorCard';
@@ -41,10 +41,8 @@ import { useCustomWorkoutsStore, CustomRoutineWorkout } from '../store/customWor
 import type { MergedWorkout, Workout } from '../types';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 const SEGMENTS: Array<{ key: 'custom' | 'personalized'; label: string }> = [
   { key: 'custom', label: 'Custom' },
@@ -188,8 +186,8 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
       open: true,
       title: 'Workout archived',
       description: `"${workout.title}" moved to archive`,
-      icon: <Archive size={16} color="#A1A1AA" />,
-      fuseColor: '#A1A1AA',
+      icon: <Archive size={16} color="#EC6B3D" />,
+      fuseColor: '#EC6B3D',
       onUndo: () => {
         unarchiveCustomWorkout(workout.id);
       },
@@ -208,8 +206,8 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
       open: true,
       title: 'Workout deleted',
       description: `"${workout.title}" removed`,
-      icon: <Trash2 size={16} color="#e5484d" />,
-      fuseColor: '#e5484d',
+      icon: <Trash2 size={16} color="#EC6B3D" />,
+      fuseColor: '#EC6B3D',
       onUndo: () => {
         restoreCustomWorkout(workout);
       },
@@ -377,7 +375,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
         key={item.id}
         onArchive={() => handleArchiveWorkout(item as CustomRoutineWorkout)}
         onDelete={() => handleDeleteWorkout(item as CustomRoutineWorkout)}
-        archiveColor="#3f3f46"
+        archiveColor="#EC6B3D"
         deleteColor="#e5484d"
       >
         <TouchableOpacity
@@ -387,9 +385,9 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
           accessibilityRole="button"
           accessibilityLabel={`Workout: ${item.title}`}
         >
-          {/* Outline Dumbbell Icon - Direct on card, no circle */}
+          {/* Orange Squircle Badge with White Dumbbell */}
           <View style={styles.cardIconWrap}>
-            <Dumbbell size={20} color="rgba(255, 255, 255, 0.65)" strokeWidth={1.8} />
+            <Dumbbell size={20} color="#FFFFFF" strokeWidth={2.2} />
           </View>
 
           {/* Info Column */}
@@ -406,6 +404,14 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
     );
   };
 
+  const handleGoBack = () => {
+    if (navigation?.canGoBack && navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('DashboardTab');
+    }
+  };
+
   const segmentWidth = segmentedTrackWidth > 0 ? (segmentedTrackWidth - 4) / 2 : 0;
   const indicatorTranslateX = segmentAnim.interpolate({
     inputRange: [0, 1],
@@ -414,69 +420,56 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* 1. iOS Large Title Navigation Bar */}
-      <View style={styles.navBar}>
-        {/* Top-Right Toolbar Actions */}
-        <View style={styles.navToolbar}>
-          <View style={styles.navToolbarLeft}>
-            {/* Top-level tab: No back chevron icon */}
-          </View>
-
-          <View style={styles.navToolbarRight}>
-            <TouchableOpacity
-              style={styles.toolbarIconButton}
-              onPress={() => navigation.navigate('WorkoutHistoryScreen')}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Workout History"
-            >
-              <History size={20} color="#007AFF" strokeWidth={2.2} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.toolbarIconButton}
-              onPress={() => {
-                try {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                } catch {
-                  // Haptics optional
-                }
-                setIsArchiveModalVisible(true);
-              }}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Archived Workouts"
-            >
-              <View style={styles.archiveIconWrap}>
-                <Archive size={20} color="#007AFF" />
-                {archivedWorkouts.length > 0 && (
-                  <View style={styles.archiveBadge}>
-                    <Text style={styles.archiveBadgeText}>
-                      {archivedWorkouts.length}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.toolbarIconButton}
-              onPress={() => setIsChoiceModalVisible(true)}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Create New Workout"
-            >
-              <Plus size={22} color="#007AFF" strokeWidth={2.4} />
-            </TouchableOpacity>
-          </View>
+      {/* Header: Back Button, Workouts Title & Actions on the Same Row */}
+      <View style={styles.headerRow}>
+        <View style={styles.headerLeftGroup}>
+          <BackButton
+            style={styles.backButton}
+            color="#EC6B3D"
+            onPress={handleGoBack}
+            accessibilityLabel="Go back to Dashboard"
+          />
+          <Text style={styles.headerTitle}>Workouts</Text>
         </View>
 
-        {/* Large Title: Left-aligned 34px bold headline */}
-        <View style={styles.largeTitleContainer}>
-          <Text style={styles.largeTitle}>Workouts</Text>
+        <View style={styles.headerRightGroup}>
+          <TouchableOpacity
+            style={styles.toolbarIconButton}
+            onPress={() => {
+              try {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              } catch {
+                // Haptics optional
+              }
+              setIsArchiveModalVisible(true);
+            }}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Archived Workouts"
+          >
+            <View style={styles.archiveIconWrap}>
+              <Archive size={20} color="#EC6B3D" />
+              {archivedWorkouts.length > 0 && (
+                <View style={styles.archiveBadge}>
+                  <Text style={styles.archiveBadgeText}>
+                    {archivedWorkouts.length}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.toolbarIconButton}
+            onPress={() => setIsChoiceModalVisible(true)}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Create New Workout"
+          >
+            <Plus size={22} color="#EC6B3D" strokeWidth={2.4} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -490,8 +483,8 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            tintColor="#007AFF"
-            colors={['#007AFF']}
+            tintColor="#EC6B3D"
+            colors={['#EC6B3D']}
           />
         }
         ListHeaderComponent={
@@ -553,6 +546,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
             <View style={styles.emptyContainer}>
               <EmptyState
                 icon={Dumbbell}
+                iconColor="#EC6B3D"
                 title={
                   activeTab === 'personalized'
                     ? 'No Personalized Workouts Yet'
@@ -568,7 +562,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                     ? 'Generate AI Routine'
                     : 'Create Custom Workout'
                 }
-                actionBackgroundColor="#007AFF"
+                actionBackgroundColor="#EC6B3D"
                 actionTextColor="#FFFFFF"
                 onAction={
                   activeTab === 'personalized'
@@ -603,7 +597,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <X size={20} color="rgba(255, 255, 255, 0.45)" />
+                <X size={20} color="#EC6B3D" />
               </TouchableOpacity>
             </View>
 
@@ -617,7 +611,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
               activeOpacity={0.7}
             >
               <View style={styles.choiceIconWrap}>
-                <SquarePen size={20} color="rgba(255, 255, 255, 0.55)" strokeWidth={2} />
+                <SquarePen size={20} color="#EC6B3D" strokeWidth={2} />
               </View>
               <View style={styles.choiceTextWrap}>
                 <Text style={styles.choiceTitle}>Create Custom Workout</Text>
@@ -625,7 +619,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                   Select exercises from the workout library via checkboxes
                 </Text>
               </View>
-              <ChevronRight size={14} color="rgba(255, 255, 255, 0.3)" strokeWidth={2.5} />
+              <ChevronRight size={14} color="#EC6B3D" strokeWidth={2.5} />
             </TouchableOpacity>
 
             {/* Option 2: Generate with AI */}
@@ -638,7 +632,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
               activeOpacity={0.7}
             >
               <View style={styles.choiceIconWrap}>
-                <Sparkles size={20} color="rgba(255, 255, 255, 0.55)" strokeWidth={2} />
+                <Sparkles size={20} color="#EC6B3D" strokeWidth={2} />
               </View>
               <View style={styles.choiceTextWrap}>
                 <Text style={styles.choiceTitle}>Generate Workout with AI</Text>
@@ -646,7 +640,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                   Let AI craft a personalized plan tailored to your body metrics
                 </Text>
               </View>
-              <ChevronRight size={14} color="rgba(255, 255, 255, 0.3)" strokeWidth={2.5} />
+              <ChevronRight size={14} color="#EC6B3D" strokeWidth={2.5} />
             </TouchableOpacity>
           </View>
         </View>
@@ -669,7 +663,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <X size={20} color="rgba(255, 255, 255, 0.45)" />
+                <X size={20} color="#EC6B3D" />
               </TouchableOpacity>
             </View>
 
@@ -775,7 +769,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
             {archivedWorkouts.length === 0 ? (
               <View style={styles.archiveEmptyWrap}>
                 <View style={styles.archiveEmptyIconCircle}>
-                  <Archive size={28} color="rgba(255, 255, 255, 0.4)" />
+                  <Archive size={28} color="#EC6B3D" />
                 </View>
                 <Text style={styles.archiveEmptyTitle}>No Archived Workouts</Text>
                 <Text style={styles.archiveEmptyDesc}>
@@ -791,7 +785,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                 renderItem={({ item }) => (
                   <View style={styles.archiveItemCard}>
                     <View style={styles.archiveItemIconCircle}>
-                      <Archive size={16} color="#FF9F0A" />
+                      <Archive size={16} color="#EC6B3D" />
                     </View>
                     <View style={styles.archiveItemInfo}>
                       <Text style={styles.archiveItemTitle} numberOfLines={1}>
@@ -814,7 +808,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                         accessibilityRole="button"
                         accessibilityLabel={`Restore ${item.title}`}
                       >
-                        <RotateCcw size={14} color="#007AFF" />
+                        <RotateCcw size={14} color="#EC6B3D" />
                         <Text style={styles.archiveRestoreText}>Restore</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -829,7 +823,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${item.title}`}
                       >
-                        <Trash2 size={15} color="#FF453A" />
+                        <Trash2 size={15} color="#EC6B3D" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -863,32 +857,46 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
 
-  /* 1. iOS Large Title Navigation Bar */
-  navBar: {
-    backgroundColor: colors.background,
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 4,
-  },
-  navToolbar: {
+  /* 1. Single-Row Navigation Bar */
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 44,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
-  navToolbarLeft: {
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     flex: 1,
-    flexDirection: 'row',
+  },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  navToolbarRight: {
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
+    fontFamily: APPLE_FONT_FAMILY,
+  },
+  headerRightGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
   },
   toolbarIconButton: {
-    minWidth: 40,
-    minHeight: 40,
+    minWidth: 38,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -901,7 +909,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -7,
-    backgroundColor: '#FF9F0A',
+    backgroundColor: '#EC6B3D',
     borderRadius: 7,
     minWidth: 15,
     height: 15,
@@ -914,18 +922,6 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
     color: '#FFFFFF',
     fontWeight: '700',
-  },
-  largeTitleContainer: {
-    paddingTop: 4,
-    paddingBottom: 8,
-  },
-  largeTitle: {
-    fontSize: 34,
-    fontWeight: '700',
-    letterSpacing: 0.37,
-    lineHeight: 41,
-    color: '#FFFFFF',
-    fontFamily: APPLE_FONT_FAMILY,
   },
 
   /* Scroll Content & Header */
@@ -955,12 +951,12 @@ const styles = StyleSheet.create({
     top: 2,
     bottom: 2,
     borderRadius: 7,
-    backgroundColor: '#636366',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 2,
+    backgroundColor: '#EC6B3D',
+    shadowColor: '#EC6B3D',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 3,
   },
   segmentedTab: {
     flex: 1,
@@ -976,7 +972,7 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
   },
   segmentedTabTextActive: {
-    fontWeight: '600',
+    fontWeight: '700',
     color: '#FFFFFF',
   },
 
@@ -990,8 +986,10 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   cardIconWrap: {
-    width: 22,
-    height: 22,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#EC6B3D',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
@@ -1144,8 +1142,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   categorySelectPillActive: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
+    borderColor: '#EC6B3D',
   },
   categorySelectPillText: {
     fontSize: 12,
@@ -1158,22 +1156,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   modalSaveButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#007AFF',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowRadius: 6,
+    elevation: 4,
   },
   modalSaveButtonText: {
     fontSize: 15,
     fontFamily: APPLE_FONT_FAMILY,
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
   },
 
   /* Archived Routines Modal */
@@ -1184,7 +1182,7 @@ const styles = StyleSheet.create({
   modalDoneText: {
     fontSize: 16,
     fontFamily: APPLE_FONT_FAMILY,
-    color: '#007AFF',
+    color: '#EC6B3D',
     fontWeight: '600',
   },
   archiveList: {
@@ -1206,7 +1204,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 159, 10, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -1236,7 +1234,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(0, 122, 255, 0.15)',
+    backgroundColor: 'rgba(236, 107, 61, 0.15)',
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -1244,13 +1242,13 @@ const styles = StyleSheet.create({
   archiveRestoreText: {
     fontSize: 12,
     fontFamily: APPLE_FONT_FAMILY,
-    color: '#007AFF',
+    color: '#EC6B3D',
     fontWeight: '600',
   },
   archiveDeleteBtn: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 69, 58, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },

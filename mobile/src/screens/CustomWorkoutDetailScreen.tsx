@@ -13,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import {
-  ChevronLeft,
   Dumbbell,
   Timer,
   ChevronRight,
@@ -23,6 +22,7 @@ import {
   Check,
   Clock,
 } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { colors } from '../theme';
 import { WorkoutIllustration } from '../components/WorkoutIllustration';
 import { SlideCommit } from '../components/SlideCommit';
@@ -31,10 +31,8 @@ import { useWorkoutHistoryStore } from '../store/workoutHistoryStore';
 import { getSyncRepository } from '../sync/SyncRepository';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 export const CustomWorkoutDetailScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -75,22 +73,19 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.navBar}>
           <View style={styles.navToolbar}>
-            <TouchableOpacity
+            <BackButton
               style={styles.toolbarIconButton}
+              color="#EC6B3D"
               onPress={() => navigation.goBack()}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
               accessibilityLabel="Go back"
-            >
-              <ChevronLeft size={22} color="#FFFFFF" strokeWidth={2.4} />
-            </TouchableOpacity>
+            />
             <Text style={styles.navBarTitle}>Routine</Text>
             <View style={styles.toolbarIconButton} />
           </View>
         </View>
 
         <View style={styles.emptyContainer}>
-          <Dumbbell size={48} color="rgba(255, 255, 255, 0.3)" style={{ marginBottom: 16 }} />
+          <Dumbbell size={48} color="#EC6B3D" style={{ marginBottom: 16 }} />
           <Text style={styles.emptyTitle}>Routine Not Found</Text>
           <Text style={styles.emptySubtitle}>
             This custom routine might have been removed or does not exist.
@@ -208,15 +203,12 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
       {/* 1. iOS Navigation Toolbar */}
       <View style={styles.navBar}>
         <View style={styles.navToolbar}>
-          <TouchableOpacity
+          <BackButton
             style={styles.toolbarIconButton}
+            color="#EC6B3D"
             onPress={() => navigation.goBack()}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
             accessibilityLabel="Go back"
-          >
-            <ChevronLeft size={22} color="#FFFFFF" strokeWidth={2.4} />
-          </TouchableOpacity>
+          />
 
           <Text style={styles.navBarTitle} numberOfLines={1}>
             {routine.title}
@@ -229,7 +221,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Delete routine"
           >
-            <Trash2 size={20} color="#FF453A" strokeWidth={2} />
+            <Trash2 size={20} color="#EC6B3D" strokeWidth={2} />
           </TouchableOpacity>
         </View>
       </View>
@@ -283,18 +275,16 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
 
               {/* Illustration Thumbnail (Static Line-Art Image) */}
               <View style={styles.exerciseSquircle}>
-                {exercise.slug ? (
-                  <WorkoutIllustration
-                    slug={exercise.slug}
-                    size={52}
-                    autoPlay={false}
-                    interactive={false}
-                    backgroundColor="#FFFFFF"
-                    containerStyle={styles.exerciseIllustration}
-                  />
-                ) : (
-                  <Dumbbell size={22} color="#1C1C1E" strokeWidth={2} />
-                )}
+                <WorkoutIllustration
+                  slug={exercise.slug}
+                  title={exercise.title}
+                  category={exercise.category}
+                  size={52}
+                  autoPlay={false}
+                  interactive={false}
+                  backgroundColor="#FFFFFF"
+                  containerStyle={styles.exerciseIllustration}
+                />
               </View>
 
               {/* Exercise Details Column: Title on top, Category below in gray */}
@@ -309,7 +299,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
                   </Text>
                   {isFinished && (
                     <View style={styles.finishedTag}>
-                      <Check size={9} color="#30D158" strokeWidth={3} />
+                      <Check size={9} color="#EC6B3D" strokeWidth={3} />
                       <Text style={styles.finishedTagText}>COMPLETED</Text>
                     </View>
                   )}
@@ -319,7 +309,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
               {/* iOS Disclosure Chevron */}
               <ChevronRight
                 size={14}
-                color={isFinished ? '#30D158' : 'rgba(255, 255, 255, 0.3)'}
+                color={isFinished ? '#EC6B3D' : 'rgba(255, 255, 255, 0.3)'}
                 strokeWidth={2.5}
                 style={styles.chevron}
               />
@@ -341,11 +331,11 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
             accessibilityLabel="Finish workout"
           >
             <View style={styles.activeTimerPill}>
-              <Timer size={15} color="#30D158" strokeWidth={2.4} />
+              <Timer size={15} color="#FFFFFF" strokeWidth={2.4} />
               <Text style={styles.activeTimerText}>{formatTime(elapsedSeconds)}</Text>
             </View>
             <Text style={styles.finishWorkoutText}>Finish Workout</Text>
-            <ChevronRight size={16} color="rgba(255, 255, 255, 0.5)" strokeWidth={2.5} />
+            <ChevronRight size={16} color="#EC6B3D" strokeWidth={2.5} />
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -371,7 +361,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
         <View style={styles.modalBackdrop}>
           <View style={styles.confirmModalCard}>
             <View style={styles.confirmIconSquircle}>
-              <CheckCircle2 size={30} color="#30D158" />
+              <CheckCircle2 size={30} color="#FFFFFF" />
             </View>
 
             <Text style={styles.confirmModalTitle}>Workout Complete?</Text>
@@ -382,7 +372,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
             {/* Prominent Elapsed Time (Without Card Background) */}
             <View style={styles.confirmElapsedSection}>
               <View style={styles.confirmElapsedRow}>
-                <Clock size={20} color="#30D158" strokeWidth={2.2} />
+                <Clock size={20} color="#FFFFFF" strokeWidth={2.2} />
                 <Text style={styles.confirmElapsedValue}>{formatTime(elapsedSeconds)}</Text>
               </View>
               <Text style={styles.confirmElapsedLabel}>Elapsed Time</Text>
@@ -395,7 +385,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
               onConfirm={handleConfirmFinishWorkout}
               trackColor="#262626"
               handleColor="#FFFFFF"
-              successColor="#30D158"
+              successColor="#FFFFFF"
               height={56}
               radius={28}
               style={styles.confirmSlideBtn}
@@ -508,8 +498,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   exerciseCardFinished: {
-    borderColor: 'rgba(48, 209, 88, 0.35)',
-    backgroundColor: 'rgba(48, 209, 88, 0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   stepBadge: {
     width: 22,
@@ -521,7 +511,7 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   stepBadgeFinished: {
-    backgroundColor: '#30D158',
+    backgroundColor: '#EC6B3D',
   },
   stepBadgeText: {
     fontSize: 11,
@@ -574,7 +564,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(48, 209, 88, 0.16)',
+    backgroundColor: 'rgba(236, 107, 61, 0.16)',
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 4,
@@ -582,7 +572,7 @@ const styles = StyleSheet.create({
   finishedTagText: {
     fontSize: 9.5,
     fontFamily: APPLE_FONT_FAMILY,
-    color: '#30D158',
+    color: '#EC6B3D',
     fontWeight: '700',
     letterSpacing: 0.4,
   },
@@ -608,16 +598,16 @@ const styles = StyleSheet.create({
     } as any : {}),
   },
   startWorkoutButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
     borderRadius: 14,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#007AFF',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },
@@ -625,14 +615,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: APPLE_FONT_FAMILY,
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: -0.2,
   },
   activeWorkoutBar: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(48, 209, 88, 0.35)',
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     paddingVertical: 11,
     paddingHorizontal: 14,
     flexDirection: 'row',
@@ -643,7 +633,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(48, 209, 88, 0.15)',
+    backgroundColor: '#EC6B3D',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
@@ -651,7 +641,7 @@ const styles = StyleSheet.create({
   activeTimerText: {
     fontSize: 14,
     fontFamily: APPLE_FONT_FAMILY,
-    color: '#30D158',
+    color: '#FFFFFF',
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
@@ -694,7 +684,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(48, 209, 88, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -783,14 +773,14 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   emptyActionButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     paddingVertical: 12,
     paddingHorizontal: 22,
     borderRadius: 12,
   },
   emptyActionText: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+    color: '#000000',
+    fontWeight: '700',
     fontSize: 14,
     fontFamily: APPLE_FONT_FAMILY,
   },

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,12 +10,12 @@ import {
   Modal,
   ScrollView,
   Platform,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import {
-  ChevronLeft,
   Search,
   X,
   Check,
@@ -31,13 +31,13 @@ import { JellyRadio } from '../components/JellyRadio';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { mergeWorkouts, filterMergedCatalog } from '../sync/workoutMerge';
 import { useCustomWorkoutsStore, CustomExerciseItem, CustomRoutineWorkout } from '../store/customWorkoutsStore';
+import { BackButton } from '../components/BackButton';
+import { colors } from '../theme';
 import type { MergedWorkout } from '../types';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -59,6 +59,83 @@ function formatTitleCase(str?: string): string {
     )
     .join('');
 }
+
+interface AnimatedViewButtonProps {
+  onPress: () => void;
+  title: string;
+}
+
+const AnimatedViewButton: React.FC<AnimatedViewButtonProps> = React.memo(({ onPress, title }) => {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const opacityAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.parallel([
+      Animated.spring(scaleAnim, {
+        toValue: 0.88,
+        damping: 14,
+        stiffness: 400,
+        mass: 0.5,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 0.7,
+        duration: 80,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.parallel([
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        damping: 12,
+        stiffness: 320,
+        mass: 0.6,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacityAnim, {
+        toValue: 1,
+        duration: 140,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const handlePress = (e: any) => {
+    e.stopPropagation?.();
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    // Allow the fluid spring micro-bounce to play before navigating
+    setTimeout(() => {
+      onPress();
+    }, 90);
+  };
+
+  return (
+    <Animated.View
+      style={{
+        transform: [{ scale: scaleAnim }],
+        opacity: opacityAnim,
+      }}
+    >
+      <TouchableOpacity
+        style={styles.viewButton}
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        activeOpacity={1}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel={`View info for ${title}`}
+      >
+        <Text style={styles.viewButtonText}>View</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+});
 
 export const WorkoutSelectScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -253,17 +330,15 @@ export const WorkoutSelectScreen: React.FC = () => {
 
         {/* Thumbnail / Squircle */}
         <View style={styles.thumbnailSquircle}>
-          {item.slug && hasLocalWorkoutAsset(item.slug) ? (
-            <WorkoutIllustration
-              slug={item.slug}
-              size={50}
-              autoPlay={true}
-              backgroundColor="#FFFFFF"
-              containerStyle={styles.illustrationWrap}
-            />
-          ) : (
-            <Dumbbell size={20} color="#007AFF" />
-          )}
+          <WorkoutIllustration
+            slug={item.slug}
+            title={item.title}
+            category={item.category}
+            size={50}
+            autoPlay={true}
+            backgroundColor="#FFFFFF"
+            containerStyle={styles.illustrationWrap}
+          />
         </View>
 
         {/* Details Column: Title on top, Category below in gray */}
@@ -276,20 +351,11 @@ export const WorkoutSelectScreen: React.FC = () => {
           </Text>
         </View>
 
-        {/* View Details Button */}
-        <TouchableOpacity
-          style={styles.viewButton}
-          onPress={(e) => {
-            e.stopPropagation?.();
-            handleOpenWorkoutDetail(item);
-          }}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={`View info for ${item.title}`}
-        >
-          <Text style={styles.viewButtonText}>View</Text>
-        </TouchableOpacity>
+        {/* View Details Button with Smooth Spring Animation */}
+        <AnimatedViewButton
+          onPress={() => handleOpenWorkoutDetail(item)}
+          title={item.title}
+        />
       </TouchableOpacity>
     );
   };
@@ -298,20 +364,12 @@ export const WorkoutSelectScreen: React.FC = () => {
     <SafeAreaView style={styles.safeArea}>
       {/* 1. iOS Top Navigation Bar */}
       <View style={styles.header}>
-        <TouchableOpacity
+        <BackButton
           style={styles.backButton}
-          onPress={() => {
-            try {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            } catch {}
-            navigation.goBack();
-          }}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          accessibilityRole="button"
+          color="#EC6B3D"
+          onPress={() => navigation.goBack()}
           accessibilityLabel="Go back"
-        >
-          <ChevronLeft size={22} color="#007AFF" strokeWidth={2.4} />
-        </TouchableOpacity>
+        />
 
         <Text style={styles.headerTitle}>Select Workouts</Text>
 
@@ -340,7 +398,7 @@ export const WorkoutSelectScreen: React.FC = () => {
 
       {/* 2. Apple Native Search Bar */}
       <View style={styles.searchContainer}>
-        <Search size={16} color="rgba(235, 235, 245, 0.55)" style={styles.searchIcon} />
+        <Search size={16} color="#EC6B3D" style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search exercises, muscles, equipment..."
@@ -365,7 +423,7 @@ export const WorkoutSelectScreen: React.FC = () => {
             accessibilityLabel="Clear search"
           >
             <View style={styles.clearCircle}>
-              <X size={12} color="rgba(0, 0, 0, 0.7)" strokeWidth={2.5} />
+              <X size={12} color="#EC6B3D" strokeWidth={2.5} />
             </View>
           </TouchableOpacity>
         )}
@@ -389,7 +447,7 @@ export const WorkoutSelectScreen: React.FC = () => {
           bounce={0.25}
           stagger={22}
           stiffness={580}
-          activeColor="#007AFF"
+          activeColor="#EC6B3D"
           activeTextColor="#FFFFFF"
           chipColor="rgba(255, 255, 255, 0.08)"
           textColor="rgba(255, 255, 255, 0.65)"
@@ -415,17 +473,18 @@ export const WorkoutSelectScreen: React.FC = () => {
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={handleRefresh}
-              tintColor="#007AFF"
-              colors={['#007AFF']}
+              tintColor="#EC6B3D"
+              colors={['#EC6B3D']}
             />
           }
           ListEmptyComponent={
             <EmptyState
               icon={Dumbbell}
+              iconColor="#EC6B3D"
               title="No Workouts Found"
               description="Try another search term or select a different muscle group."
               actionLabel="Clear Filter"
-              actionBackgroundColor="#007AFF"
+              actionBackgroundColor="#EC6B3D"
               actionTextColor="#FFFFFF"
               onAction={() => {
                 setSearchQuery('');
@@ -447,7 +506,7 @@ export const WorkoutSelectScreen: React.FC = () => {
               <Text style={styles.floatingSubtext}>{selectedStats.totalSets} total sets</Text>
               <Text style={styles.floatingDot}>•</Text>
               <View style={styles.floatingMetaItem}>
-                <Flame size={11} color="#FF9F0A" />
+                <Flame size={11} color="#EC6B3D" />
                 <Text style={styles.floatingSubtext}>~{selectedStats.totalCalories} kcal</Text>
               </View>
             </View>
@@ -492,7 +551,7 @@ export const WorkoutSelectScreen: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <X size={16} color="rgba(255, 255, 255, 0.6)" strokeWidth={2.4} />
+                <X size={16} color="#EC6B3D" strokeWidth={2.4} />
               </TouchableOpacity>
             </View>
 
@@ -505,7 +564,7 @@ export const WorkoutSelectScreen: React.FC = () => {
                 placeholder="e.g. Chest & Shoulder Power"
                 placeholderTextColor="rgba(255, 255, 255, 0.4)"
                 autoFocus
-                selectionColor="#007AFF"
+                selectionColor="#EC6B3D"
               />
             </View>
 
@@ -543,12 +602,10 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(255, 255, 255, 0.12)',
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'transparent',
   },
   headerTitle: {
     fontSize: 17,
@@ -571,8 +628,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   doneButtonTextActive: {
-    color: '#007AFF',
-    fontWeight: '600',
+    color: '#EC6B3D',
+    fontWeight: '700',
   },
 
   /* 2. Apple Native Search Bar */
@@ -612,6 +669,7 @@ const styles = StyleSheet.create({
 
   /* 3. Apple Frosted Category Pills */
   pillsContainer: {
+    width: '100%',
     marginBottom: 6,
   },
   pillsContent: {
@@ -628,13 +686,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   pillActive: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
-    shadowColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
+    borderColor: '#EC6B3D',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
   },
   pillText: {
     fontSize: 13,
@@ -644,7 +702,7 @@ const styles = StyleSheet.create({
   },
   pillTextActive: {
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
   },
 
   /* 4. Workout List */
@@ -669,15 +727,15 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   workoutCardSelected: {
-    borderColor: '#007AFF',
+    borderColor: 'rgba(236, 107, 61, 0.65)',
     borderWidth: 1.5,
-    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+    backgroundColor: 'rgba(236, 107, 61, 0.12)',
   },
   checkboxChecked: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -731,7 +789,7 @@ const styles = StyleSheet.create({
   viewButtonText: {
     fontSize: 13,
     fontFamily: APPLE_FONT_FAMILY,
-    color: '#007AFF',
+    color: '#FFFFFF',
     fontWeight: '600',
   },
 
@@ -796,16 +854,16 @@ const styles = StyleSheet.create({
   floatingActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 14,
     gap: 6,
-    shadowColor: '#007AFF',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 6,
-    elevation: 3,
+    elevation: 4,
   },
   floatingActionBtnText: {
     fontSize: 14,
@@ -906,13 +964,13 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
   },
   modalSaveButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#EC6B3D',
     borderRadius: 14,
     paddingVertical: 13,
     alignItems: 'center',
-    shadowColor: '#007AFF',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },
@@ -920,6 +978,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: APPLE_FONT_FAMILY,
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

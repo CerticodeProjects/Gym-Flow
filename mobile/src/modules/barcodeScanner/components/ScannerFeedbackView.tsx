@@ -17,7 +17,6 @@ import {
   SafeAreaView,
 } from 'react-native';
 import {
-  ArrowLeft,
   ScanBarcode,
   AlertCircle,
   WifiOff,
@@ -25,6 +24,7 @@ import {
   Edit3,
   Camera,
 } from '../../../components/icons';
+import { BackButton } from '../../../components/BackButton';
 import { colors, typography, borderRadius } from '../../../theme';
 import { ScannerPhase, ScannerErrorState } from '../types';
 
@@ -54,9 +54,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backButton}>
-            <ArrowLeft color={colors.text} size={22} />
-          </TouchableOpacity>
+          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Barcode Scanner</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -98,9 +96,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backButton}>
-            <ArrowLeft color={colors.text} size={22} />
-          </TouchableOpacity>
+          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Scanning Product</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -129,9 +125,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={onClose} style={styles.backButton}>
-            <ArrowLeft color={colors.text} size={22} />
-          </TouchableOpacity>
+          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Barcode Lookup</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -175,9 +169,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
   return (
     <SafeAreaView style={styles.safeContainer}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={onClose} style={styles.backButton}>
-          <ArrowLeft color={colors.text} size={22} />
-        </TouchableOpacity>
+        <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
         <Text style={styles.headerTitle}>Network Error</Text>
         <View style={{ width: 40 }} />
       </View>

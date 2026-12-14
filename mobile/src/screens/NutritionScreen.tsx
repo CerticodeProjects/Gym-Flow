@@ -5,13 +5,15 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Alert,
+  Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import * as Crypto from 'expo-crypto';
-import { ChevronLeft, RotateCcw } from '../components/icons';
+import { BackButton } from '../components/BackButton';
+import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
 import { useAuthStore } from '../store/authStore';
 import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
@@ -35,11 +37,21 @@ function localDateKey(): string {
 
 const DEFAULT_TARGET = 2000;
 
+const APPLE_FONT_FAMILY = Platform.OS === 'web'
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
+
 export const NutritionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
   const user = useAuthStore((state) => state.user);
-  const isProfileComplete = Boolean(user?.is_profile_completed);
+  const isProfileComplete = Boolean(
+    user?.is_profile_completed &&
+    user?.height_cm &&
+    user.height_cm > 0 &&
+    user?.weight_kg &&
+    user.weight_kg > 0
+  );
 
   const [entries, setEntries] = useState<NutritionEntryItem[]>([]);
   const [dailyTarget, setDailyTarget] = useState(DEFAULT_TARGET);
@@ -113,9 +125,10 @@ export const NutritionScreen: React.FC = () => {
         ['default']
       );
 
-      if (prefs?.daily_nutrition_target_calories) {
-        setDailyTarget(prefs.daily_nutrition_target_calories);
-      } else if (user?.weight_kg && user?.height_cm) {
+      let activeTarget: number | null = null;
+      if (user?.daily_calorie_target && user.daily_calorie_target > 0) {
+        activeTarget = user.daily_calorie_target;
+      } else if (user?.weight_kg && user?.height_cm && user.weight_kg > 0 && user.height_cm > 0) {
         const calculated = calculateDailyCalorieTarget({
           weightKg: user.weight_kg,
           heightCm: user.height_cm,
@@ -123,13 +136,19 @@ export const NutritionScreen: React.FC = () => {
           birthdate: user.birthdate,
           fitnessGoal: user.fitness_goal || prefs?.fitness_goal || 'build_muscle',
         });
-        setDailyTarget(calculated.targetCalories);
+        activeTarget = calculated.targetCalories;
         try {
           await db.runAsync(
             `UPDATE Preferences SET daily_nutrition_target_calories = ? WHERE id = 'default'`,
             [calculated.targetCalories]
           );
         } catch {}
+      } else if (isProfileComplete && prefs?.daily_nutrition_target_calories && prefs.daily_nutrition_target_calories > 0) {
+        activeTarget = prefs.daily_nutrition_target_calories;
+      }
+
+      if (activeTarget) {
+        setDailyTarget(activeTarget);
       }
 
       const currentKey = localDateKey();
@@ -289,14 +308,20 @@ export const NutritionScreen: React.FC = () => {
     await loadData();
   };
 
+  const handleGoBack = () => {
+    triggerHaptic();
+    if (navigation?.canGoBack && navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('DashboardTab');
+    }
+  };
+
   if (!isProfileComplete) {
     return (
       <SafeAreaView style={styles.container}>
         <ProfileRequiredGate
-          onBack={() => {
-            triggerHaptic();
-            navigation.goBack();
-          }}
+          onBack={handleGoBack}
           onNavigateProfileSetup={() => {
             triggerHaptic();
             navigation.navigate('ProfileSetup');
@@ -308,39 +333,15 @@ export const NutritionScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* iOS Navigation Header */}
-      <View style={styles.navBar}>
-        <TouchableOpacity
-          onPress={() => {
-            triggerHaptic();
-            navigation.goBack();
-          }}
-          style={styles.navBackBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <ChevronLeft color="#0A84FF" size={26} strokeWidth={2.4} />
-        </TouchableOpacity>
-
-        <View style={styles.navCenter}>
-          <Text style={styles.navTitle}>Nutrition</Text>
-          <Text style={styles.navSubtitle}>{formattedDate}</Text>
-        </View>
-
-        {entries.length > 0 ? (
-          <TouchableOpacity
-            onPress={clearTodayEntries}
-            accessibilityRole="button"
-            accessibilityLabel="Reset today's logged nutrition to 0"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.navActionBtn}
-          >
-            <RotateCcw color="rgba(255, 255, 255, 0.7)" size={18} strokeWidth={2.2} />
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.navActionPlaceholder} />
-        )}
+      {/* Header: Back Button & Title on the Same Row */}
+      <View style={styles.headerRow}>
+        <BackButton
+          style={styles.backButton}
+          color="#4ADE80"
+          onPress={handleGoBack}
+          accessibilityLabel="Go back to Dashboard"
+        />
+        <Text style={styles.headerTitle}>Nutrition</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -429,49 +430,35 @@ export const NutritionScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: colors.background,
   },
-  navBar: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    height: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 12,
   },
-  navBackBtn: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-  },
-  navCenter: {
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
-  },
-  navTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -0.4,
-  },
-  navSubtitle: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.5)',
-    marginTop: 1,
-  },
-  navActionBtn: {
-    width: 44,
-    height: 44,
     justifyContent: 'center',
-    alignItems: 'flex-end',
   },
-  navActionPlaceholder: {
-    width: 44,
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
+    fontFamily: APPLE_FONT_FAMILY,
   },
   content: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 4,
   },
 });

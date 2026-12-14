@@ -1,4 +1,5 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import * as SecureStore from 'expo-secure-store';
 import {
   View,
   Text,
@@ -15,17 +16,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  ArrowLeft,
   User as UserIcon,
   Mail,
   Phone,
-  Award,
   LogOut,
   Check,
   Sliders,
@@ -37,25 +33,26 @@ import {
   FileText,
   HelpCircle,
   X,
-  Code,
 } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { colors, typography, borderRadius, spacing } from '../theme';
 import { useAuthStore } from '../store/authStore';
 import { useSyncStore } from '../store/syncStore';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { GymFlowLogo, GymFlowWordmark } from '../components/GymFlowBrand';
-import { DevSettingsSection } from '../components/dev/DevSettingsSection';
-import { DarkVeil } from '../components/DarkVeil';
 import { SquishSwitch } from '../components/SquishSwitch';
+import { apiClient } from '../api/client';
 import type { Preferences, MemberProfile } from '../types';
 
-const profileSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Please enter a valid email address'),
-  phone: z.string().min(7, 'Please enter a valid phone number'),
-});
-
-type ProfileFormData = z.infer<typeof profileSchema>;
+function getInitials(name?: string | null): string {
+  if (!name || !name.trim()) return 'M';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  if (!first) return 'M';
+  if (parts.length === 1) return first.slice(0, 2).toUpperCase();
+  const last = parts[parts.length - 1];
+  return ((first[0] ?? '') + (last?.[0] ?? '')).toUpperCase() || 'M';
+}
 
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -64,37 +61,50 @@ export const ProfileScreen: React.FC = () => {
 
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [memberData, setMemberData] = useState<MemberProfile | null>(null);
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoUri, setPhotoUri] = useState<string | null>(user?.photo_url || null);
 
-  // Settings Toggles
+  useEffect(() => {
+    if (user?.photo_url && !photoUri) {
+      setPhotoUri(user.photo_url);
+    }
+  }, [user?.photo_url, photoUri]);
+
+  // Settings Toggles (Persisted via SecureStore)
   const [remindersEnabled, setRemindersEnabled] = useState(true);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const stored = await SecureStore.getItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`);
+        if (stored !== null) {
+          setRemindersEnabled(stored === 'true');
+        }
+      } catch {
+        // Fallback
+      }
+    })();
+  }, [user?.id]);
+
+  const handleToggleReminders = async (enabled: boolean) => {
+    setRemindersEnabled(enabled);
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    try {
+      await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, String(enabled));
+    } catch {
+      // Fallback
+    }
+  };
+
   // Modals for sub-sections
-  const [isEditingAccount, setIsEditingAccount] = useState(false);
-  const [isSavingAccount, setIsSavingAccount] = useState(false);
   const [isWorkoutPrefOpen, setIsWorkoutPrefOpen] = useState(false);
   const [isSavingPref, setIsSavingPref] = useState(false);
   const [prefSaved, setPrefSaved] = useState(false);
   const [isMembershipOpen, setIsMembershipOpen] = useState(false);
-  const [isLegalOpen, setIsLegalOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const [isDevOpen, setIsDevOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<ProfileFormData>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: {
-      name: user?.name || 'Member',
-      email: user?.email || 'member@gymflow.com',
-      phone: '+1 (555) 234-5678',
-    },
-  });
 
   useFocusEffect(
     useCallback(() => {
@@ -109,23 +119,39 @@ export const ProfileScreen: React.FC = () => {
           setPreferences(pref);
           if (prof) {
             setMemberData(prof);
-            reset({
-              name: prof.name || user?.name || 'Member',
-              email: prof.email || user?.email || 'member@gymflow.com',
-              phone: prof.phone || '+1 (555) 234-5678',
-            });
-            if (prof.photo_url) {
-              setPhotoUri(prof.photo_url);
+            const resolvedPhoto = prof.photo_url || user?.photo_url;
+            if (resolvedPhoto) {
+              setPhotoUri(resolvedPhoto);
+              if (user && user.photo_url !== resolvedPhoto) {
+                useAuthStore.getState().updateUser({ photo_url: resolvedPhoto });
+              }
             }
+          } else if (user?.photo_url) {
+            setPhotoUri(user.photo_url);
+          }
+
+          // If photo is still missing, fetch live from backend API to sync Google profile picture
+          if (!prof?.photo_url && !user?.photo_url) {
+            try {
+              const res = await apiClient.get('/api/v1/member/profile');
+              if (res.data?.photo_url && active) {
+                setPhotoUri(res.data.photo_url);
+                setMemberData(res.data);
+                useAuthStore.getState().updateUser({ photo_url: res.data.photo_url });
+              }
+            } catch {}
           }
         } catch {
           // Offline fallback
+          if (user?.photo_url && active) {
+            setPhotoUri(user.photo_url);
+          }
         }
       })();
       return () => {
         active = false;
       };
-    }, [repo, reset, user])
+    }, [repo, user])
   );
 
   const handlePickPhoto = async () => {
@@ -151,38 +177,6 @@ export const ProfileScreen: React.FC = () => {
       }
     } catch {
       // Ignore
-    }
-  };
-
-  const onSaveAccount = async (data: ProfileFormData) => {
-    setIsSavingAccount(true);
-    try {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
-      // Ignore
-    }
-
-    try {
-      const updated = await repo.updateProfile({
-        name: data.name,
-        email: data.email,
-        phone: data.phone,
-      });
-
-      if (token && user) {
-        await setAuth(token, {
-          ...user,
-          name: updated.name || data.name,
-          email: updated.email || data.email,
-        });
-      }
-
-      setIsEditingAccount(false);
-      Alert.alert('Profile Updated', 'Your account details have been saved successfully.');
-    } catch {
-      Alert.alert('Error', 'Unable to save profile details. Please try again.');
-    } finally {
-      setIsSavingAccount(false);
     }
   };
 
@@ -267,40 +261,34 @@ export const ProfileScreen: React.FC = () => {
     setIsLogoutOpen(true);
   };
 
-  const membershipTier = memberData?.membership?.tier?.replace('_', ' ').toUpperCase() || 'ALL-ACCESS';
-  const membershipStatus = memberData?.membership?.status?.toUpperCase() || 'ACTIVE';
+  const membershipTier = memberData?.membership?.tier
+    ? memberData.membership.tier.replace(/_/g, ' ').toUpperCase()
+    : 'MEMBER';
+  const membershipStatus = memberData?.membership?.status?.toUpperCase() || (user ? 'ACTIVE' : 'FREE');
+  const renewalDate = memberData?.membership?.expires_at
+    ? new Date(memberData.membership.expires_at).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : memberData?.membership?.status?.toLowerCase() === 'active'
+    ? 'Auto-renews monthly'
+    : 'No active renewal';
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Luminous Animated Dark Veil Background (Identical to Homescreen, Silk Folds in Pure White) */}
-      <DarkVeil
-        speed={0.35}
-        warpAmount={0.25}
-        noiseIntensity={0.01}
-        whiteMode={true}
-      />
-
       {/* Top Header matching Apple iOS Navigation Bar */}
       <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerCircleBtn}
+        <BackButton
           onPress={() => {
-            try {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            } catch {}
             if (navigation.canGoBack()) {
               navigation.goBack();
             } else {
               navigation.navigate('DashboardTab');
             }
           }}
-          activeOpacity={0.7}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          accessibilityRole="button"
           accessibilityLabel="Back"
-        >
-          <ArrowLeft size={18} color="#FFFFFF" strokeWidth={2.2} />
-        </TouchableOpacity>
+        />
 
         <Text style={styles.headerTitle}>Settings</Text>
 
@@ -325,15 +313,18 @@ export const ProfileScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Change profile picture"
           >
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={styles.profileAvatarImage} />
-            ) : (
+            {(photoUri || user?.photo_url || memberData?.photo_url) ? (
               <Image
-                source={{
-                  uri: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=400&q=80',
-                }}
+                source={{ uri: photoUri || user?.photo_url || memberData?.photo_url || '' }}
                 style={styles.profileAvatarImage}
+                resizeMode="cover"
               />
+            ) : (
+              <View style={styles.profileAvatarInitials}>
+                <Text style={styles.profileAvatarInitialsText}>
+                  {getInitials(user?.name || memberData?.name)}
+                </Text>
+              </View>
             )}
           </TouchableOpacity>
 
@@ -343,14 +334,14 @@ export const ProfileScreen: React.FC = () => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
-              setIsEditingAccount(true);
+              navigation.navigate('AccountDetailsScreen');
             }}
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="View and edit account profile"
           >
             <Text style={styles.profileNameText} numberOfLines={1}>
-              {user?.name || 'Budiarti R'}
+              {user?.name || memberData?.name || 'Member'}
             </Text>
           </TouchableOpacity>
 
@@ -359,12 +350,12 @@ export const ProfileScreen: React.FC = () => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
-              setIsEditingAccount(true);
+              navigation.navigate('AccountDetailsScreen');
             }}
             activeOpacity={0.7}
           >
             <Text style={styles.profileEmailText}>
-              {user?.email || 'member@gymflow.com'}
+              {user?.email || memberData?.email || 'member@gymflow.com'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -381,7 +372,7 @@ export const ProfileScreen: React.FC = () => {
             </View>
             <SquishSwitch
               checked={remindersEnabled}
-              onChange={setRemindersEnabled}
+              onChange={handleToggleReminders}
               trackColor="#27272a"
               trackOnColor="#FFFFFF"
               thumbColor="#52525b"
@@ -453,7 +444,7 @@ export const ProfileScreen: React.FC = () => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
-              setIsEditingAccount(true);
+              navigation.navigate('AccountDetailsScreen');
             }}
             activeOpacity={0.7}
           >
@@ -469,27 +460,6 @@ export const ProfileScreen: React.FC = () => {
         {/* Section 3: App, Legal & Support */}
         <Text style={styles.sectionHeader}>About & Legal</Text>
         <View style={styles.groupedCard}>
-          {/* Credits & Licensing */}
-          <TouchableOpacity
-            style={styles.groupedItem}
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              setIsLegalOpen(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <Award size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
-            <View style={styles.groupedItemTextCol}>
-              <Text style={styles.groupedItemTitle}>Credits & licensing</Text>
-              <Text style={styles.groupedItemSubtitle}>CC BY-SA 4.0 Attribution</Text>
-            </View>
-            <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
-          </TouchableOpacity>
-
-          <View style={styles.groupedDivider} />
-
           {/* Terms & Privacy */}
           <TouchableOpacity
             style={styles.groupedItem}
@@ -508,30 +478,6 @@ export const ProfileScreen: React.FC = () => {
             </View>
             <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
           </TouchableOpacity>
-
-          {/* Developer Settings (if in __DEV__) */}
-          {__DEV__ && (
-            <>
-              <View style={styles.groupedDivider} />
-              <TouchableOpacity
-                style={styles.groupedItem}
-                onPress={() => {
-                  try {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  } catch {}
-                  setIsDevOpen(true);
-                }}
-                activeOpacity={0.7}
-              >
-                <Code size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
-                <View style={styles.groupedItemTextCol}>
-                  <Text style={styles.groupedItemTitle}>Developer settings</Text>
-                  <Text style={styles.groupedItemSubtitle}>Mock, sync & cache diagnostics</Text>
-                </View>
-                <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
-              </TouchableOpacity>
-            </>
-          )}
         </View>
 
         {/* Bottom Action: Log Out Solid Button */}
@@ -563,133 +509,6 @@ export const ProfileScreen: React.FC = () => {
       </ScrollView>
 
       {/* ===================== MODALS ===================== */}
-
-      {/* Account Details Modal */}
-      <Modal
-        visible={isEditingAccount}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsEditingAccount(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setIsEditingAccount(false)}
-          />
-          <View style={styles.modalContent}>
-            <View style={styles.modalDragHandle} />
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Account Details</Text>
-              <TouchableOpacity
-                style={styles.modalCloseBtn}
-                onPress={() => setIsEditingAccount(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                activeOpacity={0.7}
-              >
-                <X size={16} color="rgba(255, 255, 255, 0.7)" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Photo Avatar Preview */}
-            <View style={styles.modalAvatarRow}>
-              <View style={styles.heroAvatarWrapper}>
-                {photoUri ? (
-                  <Image source={{ uri: photoUri }} style={styles.heroAvatarImage} />
-                ) : (
-                  <View style={styles.heroAvatar}>
-                    <UserIcon size={24} color={colors.text} />
-                  </View>
-                )}
-              </View>
-              <TouchableOpacity style={styles.changePhotoBtn} onPress={handlePickPhoto}>
-                <Camera size={14} color={colors.text} style={{ marginRight: 6 }} />
-                <Text style={styles.changePhotoText}>Change Photo</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Name Input */}
-            <View style={styles.modalField}>
-              <Text style={styles.fieldLabel}>Full Name</Text>
-              <View style={styles.inputBox}>
-                <UserIcon size={16} color={colors.textMuted} style={{ marginRight: 8 }} />
-                <Controller
-                  control={control}
-                  name="name"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      style={styles.inputText}
-                      value={value}
-                      onChangeText={onChange}
-                      placeholderTextColor={colors.textMuted}
-                    />
-                  )}
-                />
-              </View>
-              {errors.name ? <Text style={styles.errorText}>{errors.name.message}</Text> : null}
-            </View>
-
-            {/* Email Input */}
-            <View style={styles.modalField}>
-              <Text style={styles.fieldLabel}>Email Address</Text>
-              <View style={styles.inputBox}>
-                <Mail size={16} color={colors.textMuted} style={{ marginRight: 8 }} />
-                <Controller
-                  control={control}
-                  name="email"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      style={styles.inputText}
-                      value={value}
-                      onChangeText={onChange}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      placeholderTextColor={colors.textMuted}
-                    />
-                  )}
-                />
-              </View>
-              {errors.email ? <Text style={styles.errorText}>{errors.email.message}</Text> : null}
-            </View>
-
-            {/* Phone Input */}
-            <View style={styles.modalField}>
-              <Text style={styles.fieldLabel}>Phone Number</Text>
-              <View style={styles.inputBox}>
-                <Phone size={16} color={colors.textMuted} style={{ marginRight: 8 }} />
-                <Controller
-                  control={control}
-                  name="phone"
-                  render={({ field: { onChange, value } }) => (
-                    <TextInput
-                      style={styles.inputText}
-                      value={value}
-                      onChangeText={onChange}
-                      keyboardType="phone-pad"
-                      placeholderTextColor={colors.textMuted}
-                    />
-                  )}
-                />
-              </View>
-              {errors.phone ? <Text style={styles.errorText}>{errors.phone.message}</Text> : null}
-            </View>
-
-            {/* Save Button */}
-            <TouchableOpacity
-              style={styles.modalPrimaryBtn}
-              onPress={handleSubmit(onSaveAccount)}
-              disabled={isSavingAccount}
-            >
-              {isSavingAccount ? (
-                <ActivityIndicator size="small" color={colors.textInverse} />
-              ) : (
-                <Text style={styles.modalPrimaryBtnText}>Save Changes</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       {/* Workout Preferences Modal */}
       <Modal
@@ -841,69 +660,13 @@ export const ProfileScreen: React.FC = () => {
               </View>
               <View style={styles.membershipRow}>
                 <Text style={styles.membershipLabel}>RENEWAL DATE</Text>
-                <Text style={styles.membershipValue}>
-                  {memberData?.membership?.expires_at
-                    ? new Date(memberData.membership.expires_at).toLocaleDateString([], {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })
-                    : 'Dec 31, 2026'}
-                </Text>
+                <Text style={styles.membershipValue}>{renewalDate}</Text>
               </View>
             </View>
 
             <TouchableOpacity
               style={[styles.modalPrimaryBtn, { marginTop: 20 }]}
               onPress={() => setIsMembershipOpen(false)}
-            >
-              <Text style={styles.modalPrimaryBtnText}>Close</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Credits & Licensing Modal */}
-      <Modal
-        visible={isLegalOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsLegalOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setIsLegalOpen(false)}
-          />
-          <View style={styles.modalContent}>
-            <View style={styles.modalDragHandle} />
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Credits & Licensing</Text>
-              <TouchableOpacity
-                style={styles.modalCloseBtn}
-                onPress={() => setIsLegalOpen(false)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                activeOpacity={0.7}
-              >
-                <X size={16} color="rgba(255, 255, 255, 0.7)" />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.legalBody}>
-              Workout illustrations provided by Bryl Lim via workout-guide (CC BY-SA 4.0). Based on exercise animations created by Everkinetic.
-            </Text>
-
-            <View style={styles.licenseBadge}>
-              <Text style={styles.licenseText}>
-                Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.modalPrimaryBtn, { marginTop: 24 }]}
-              onPress={() => setIsLegalOpen(false)}
             >
               <Text style={styles.modalPrimaryBtnText}>Close</Text>
             </TouchableOpacity>
@@ -955,41 +718,6 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
-
-      {/* Dev Settings Modal */}
-      {__DEV__ && (
-        <Modal
-          visible={isDevOpen}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setIsDevOpen(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <TouchableOpacity
-              style={StyleSheet.absoluteFill}
-              activeOpacity={1}
-              onPress={() => setIsDevOpen(false)}
-            />
-            <View style={[styles.modalContent, { maxHeight: '90%' }]}>
-              <View style={styles.modalDragHandle} />
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Developer Panel</Text>
-                <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  onPress={() => setIsDevOpen(false)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  activeOpacity={0.7}
-                >
-                  <X size={16} color="rgba(255, 255, 255, 0.7)" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <DevSettingsSection />
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-      )}
 
       {/* Sign Out Confirmation Modal */}
       <Modal
@@ -1150,8 +878,26 @@ const styles = StyleSheet.create({
     width: 90,
     height: 90,
     borderRadius: 45,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: '#1E293B',
+  },
+  profileAvatarInitials: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: '#1E293B',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatarInitialsText: {
+    color: '#FFFFFF',
+    fontSize: 30,
+    fontFamily: typography.fonts.headingBold,
+    fontWeight: '700',
+    letterSpacing: 1,
   },
   profileNameRow: {
     flexDirection: 'row',

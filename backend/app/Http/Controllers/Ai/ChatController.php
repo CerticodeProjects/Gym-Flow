@@ -47,10 +47,16 @@ class ChatController extends Controller
             'user_context.current_streak_days' => ['nullable', 'numeric'],
         ]);
 
-        $apiKey = config('services.groq.api_key');
-        if (empty($apiKey)) {
+        $geminiKey = config('services.gemini.api_key');
+        $groqKey = config('services.groq.api_key');
+        $preferredProvider = config('services.ai.provider', 'gemini');
+
+        // Determine which provider to use based on available keys and preference
+        $useGemini = (!empty($geminiKey) && ($preferredProvider === 'gemini' || empty($groqKey)));
+
+        if (empty($geminiKey) && empty($groqKey)) {
             return response()->json([
-                'error' => 'AI Coach service is not configured. Missing GROQ_API_KEY.',
+                'error' => 'AI Coach service is not configured. Missing GEMINI_API_KEY in backend .env.',
             ], 500);
         }
 
@@ -68,6 +74,27 @@ class ChatController extends Controller
 
         // Build context-aware system prompt from the user's real-time health data
         $userContext = $validated['user_context'] ?? [];
+
+        // Fallback to authenticated user record if any context field is missing
+        $authUser = $request->user();
+        if ($authUser) {
+            if (empty($userContext['fitness_goal']) && !empty($authUser->fitness_goal)) {
+                $userContext['fitness_goal'] = $authUser->fitness_goal;
+            }
+            if (empty($userContext['daily_calorie_target']) && !empty($authUser->daily_calorie_target)) {
+                $userContext['daily_calorie_target'] = $authUser->daily_calorie_target;
+            }
+            if (empty($userContext['weight_kg']) && !empty($authUser->weight_kg)) {
+                $userContext['weight_kg'] = $authUser->weight_kg;
+            }
+            if (empty($userContext['height_cm']) && !empty($authUser->height_cm)) {
+                $userContext['height_cm'] = $authUser->height_cm;
+            }
+            if (empty($userContext['gender']) && !empty($authUser->gender)) {
+                $userContext['gender'] = $authUser->gender;
+            }
+        }
+
         $systemInstruction = $this->buildSystemPrompt($userContext);
 
         // Append web search snippets for factual grounding when available
@@ -94,21 +121,47 @@ class ChatController extends Controller
             ];
         }
 
-        $primaryModel = config('services.groq.model', 'qwen/qwen3.8-27b');
-        $fallbackModel = config('services.groq.fallback_model', 'openai/gpt-oss-120b');
-
         try {
-            $reply = $this->callGroq($apiKey, $primaryModel, $formattedMessages);
-        } catch (\Throwable $e) {
-            Log::warning('[ChatController] Primary model failed (' . $primaryModel . '): ' . $e->getMessage() . '. Trying fallback...');
-            try {
-                $reply = $this->callGroq($apiKey, $fallbackModel, $formattedMessages);
-            } catch (\Throwable $fallbackError) {
-                Log::error('[ChatController] Groq fallback failed: ' . $fallbackError->getMessage());
-                return response()->json([
-                    'error' => 'The AI Coach is momentarily unavailable. Please try again shortly.',
-                ], 502);
+            if ($useGemini) {
+                $primaryModel = config('services.gemini.model', 'gemini-2.0-flash');
+                $fallbackModel = config('services.gemini.fallback_model', 'gemini-1.5-flash');
+
+                try {
+                    $reply = $this->callGemini($geminiKey, $primaryModel, $formattedMessages);
+                } catch (\Throwable $e) {
+                    Log::warning('[ChatController] Gemini primary model failed (' . $primaryModel . '): ' . $e->getMessage() . '. Trying Gemini fallback (' . $fallbackModel . ')...');
+                    try {
+                        $reply = $this->callGemini($geminiKey, $fallbackModel, $formattedMessages);
+                    } catch (\Throwable $geminiError) {
+                        if (!empty($groqKey)) {
+                            Log::info('[ChatController] Gemini failed, falling back to Groq...');
+                            $reply = $this->callGroq($groqKey, config('services.groq.model', 'qwen/qwen3.8-27b'), $formattedMessages);
+                        } else {
+                            throw $geminiError;
+                        }
+                    }
+                }
+            } else {
+                $primaryModel = config('services.groq.model', 'qwen/qwen3.8-27b');
+                $fallbackModel = config('services.groq.fallback_model', 'openai/gpt-oss-120b');
+
+                try {
+                    $reply = $this->callGroq($groqKey, $primaryModel, $formattedMessages);
+                } catch (\Throwable $e) {
+                    Log::warning('[ChatController] Groq primary model failed (' . $primaryModel . '): ' . $e->getMessage() . '. Trying fallback...');
+                    if (!empty($geminiKey)) {
+                        Log::info('[ChatController] Groq failed, falling back to Gemini...');
+                        $reply = $this->callGemini($geminiKey, config('services.gemini.model', 'gemini-2.0-flash'), $formattedMessages);
+                    } else {
+                        $reply = $this->callGroq($groqKey, $fallbackModel, $formattedMessages);
+                    }
+                }
             }
+        } catch (\Throwable $finalError) {
+            Log::error('[ChatController] All AI models failed: ' . $finalError->getMessage());
+            return response()->json([
+                'error' => 'The AI Coach is momentarily unavailable. Please try again shortly.',
+            ], 502);
         }
 
         // Clean any stray or formatting asterisks and markdown header hashes so output never contains * or ##
@@ -179,6 +232,83 @@ class ChatController extends Controller
     }
 
     /**
+     * Call Google Gemini API (via official native REST generateContent API with OpenAI-compat fallback).
+     */
+    private function callGemini(string $apiKey, string $model, array $messages): string
+    {
+        // 1. Primary: Google Gemini official native generateContent REST endpoint (fastest & most reliable)
+        try {
+            $systemText = '';
+            $contents = [];
+            foreach ($messages as $msg) {
+                if ($msg['role'] === 'system') {
+                    $systemText .= ($systemText ? "\n\n" : "") . $msg['content'];
+                } else {
+                    $contents[] = [
+                        'role' => $msg['role'] === 'user' ? 'user' : 'model',
+                        'parts' => [
+                            ['text' => $msg['content']],
+                        ],
+                    ];
+                }
+            }
+
+            $nativePayload = [
+                'contents' => $contents,
+                'generationConfig' => [
+                    'temperature' => 0.7,
+                    'maxOutputTokens' => 800,
+                ],
+            ];
+
+            if (!empty($systemText)) {
+                $nativePayload['system_instruction'] = [
+                    'parts' => [
+                        ['text' => $systemText],
+                    ],
+                ];
+            }
+
+            $nativeUrl = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
+            $response = Http::withoutVerifying()->timeout(8)->post($nativeUrl, $nativePayload);
+
+            if ($response->successful()) {
+                $json = $response->json();
+                $candidateText = $json['candidates'][0]['content']['parts'][0]['text'] ?? null;
+                if (!empty($candidateText)) {
+                    return trim($candidateText);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::info('[ChatController] Gemini native endpoint failed, trying OpenAI-compat: ' . $e->getMessage());
+        }
+
+        // 2. Fallback: Google Gemini OpenAI-compatible completions endpoint
+        $response = Http::withoutVerifying()
+            ->withToken($apiKey)
+            ->timeout(8)
+            ->post('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', [
+                'model' => $model,
+                'messages' => $messages,
+                'temperature' => 0.7,
+                'max_tokens' => 800,
+            ]);
+
+        if (!$response->successful()) {
+            throw new \Exception('Gemini API returned HTTP ' . $response->status() . ': ' . $response->body());
+        }
+
+        $json = $response->json();
+        $content = $json['choices'][0]['message']['content'] ?? null;
+
+        if (!$content) {
+            throw new \Exception('Invalid or empty response structure from Gemini API');
+        }
+
+        return trim($content);
+    }
+
+    /**
      * Call Groq OpenAI-compatible chat completions API.
      */
     private function callGroq(string $apiKey, string $model, array $messages): string
@@ -219,7 +349,20 @@ class ChatController extends Controller
         $bmi         = isset($context['bmi'])         ? $context['bmi']                 : 'Not calculated';
         $gender      = $context['gender']             ?? 'Not specified';
         $age         = isset($context['age'])         ? $context['age'] . ' years old'  : 'Not specified';
-        $fitnessGoal = $context['fitness_goal']       ?? 'Not specified';
+
+        $rawGoal = $context['fitness_goal'] ?? '';
+        $goalDescriptions = [
+            'lose_fat'     => 'Fat Loss / Weight Loss / Cutting (caloric deficit to lose weight and body fat)',
+            'cut'          => 'Fat Loss / Cutting (caloric deficit to lose body fat)',
+            'cutting'      => 'Fat Loss / Cutting (caloric deficit to lose body fat)',
+            'build_muscle' => 'Muscle Gain / Bulking (caloric surplus to build lean muscle mass)',
+            'bulk'         => 'Muscle Gain / Bulking (caloric surplus to build lean muscle mass)',
+            'bulking'      => 'Muscle Gain / Bulking (caloric surplus to build lean muscle mass)',
+            'athletic'     => 'Athletic Performance (high performance maintenance or slight surplus)',
+            'health'       => 'General Health & Fitness (balanced maintenance calories)',
+            'maintain'     => 'Weight Maintenance (maintenance calories)',
+        ];
+        $fitnessGoal = $goalDescriptions[strtolower(trim($rawGoal))] ?? (!empty($rawGoal) ? ucfirst(str_replace('_', ' ', $rawGoal)) : 'General Fitness');
 
         // ── Training ────────────────────────────────────────────────────────
         $weeklyGoal       = isset($context['weekly_workout_goal']) ? $context['weekly_workout_goal'] . ' sessions/week' : 'Not set';
@@ -228,18 +371,20 @@ class ChatController extends Controller
         $streak            = $context['current_streak_days'] ?? 0;
 
         // ── Nutrition ───────────────────────────────────────────────────────
-        $calorieTarget  = isset($context['daily_calorie_target'])    ? $context['daily_calorie_target'] . ' kcal'                : 'Not calculated';
-        $caloriesEaten  = isset($context['calories_consumed_today']) ? $context['calories_consumed_today'] . ' kcal'              : '0 kcal';
-        $protein        = isset($context['protein_g_today'])         ? round($context['protein_g_today']) . 'g'                   : '0g';
-        $carbs          = isset($context['carbs_g_today'])           ? round($context['carbs_g_today']) . 'g'                     : '0g';
-        $fat            = isset($context['fat_g_today'])             ? round($context['fat_g_today']) . 'g'                       : '0g';
-        $mealsLogged    = !empty($context['meals_logged_today'])     ? implode(', ', $context['meals_logged_today'])              : 'None yet';
+        $calorieTargetVal = $context['daily_calorie_target'] ?? null;
+        $calorieTarget    = isset($calorieTargetVal) ? round($calorieTargetVal) . ' kcal' : 'Not calculated';
+        $caloriesEatenVal = isset($context['calories_consumed_today']) ? (float)$context['calories_consumed_today'] : 0;
+        $caloriesEaten    = round($caloriesEatenVal) . ' kcal';
+        $protein          = isset($context['protein_g_today']) ? round($context['protein_g_today']) . 'g' : '0g';
+        $carbs            = isset($context['carbs_g_today'])   ? round($context['carbs_g_today']) . 'g'   : '0g';
+        $fat              = isset($context['fat_g_today'])     ? round($context['fat_g_today']) . 'g'     : '0g';
+        $mealsLogged      = !empty($context['meals_logged_today']) ? implode(', ', $context['meals_logged_today']) : 'None yet';
 
         // Calculate remaining calories
         $caloriesRemaining = '';
-        if (isset($context['daily_calorie_target'], $context['calories_consumed_today'])) {
-            $remaining = $context['daily_calorie_target'] - $context['calories_consumed_today'];
-            $caloriesRemaining = $remaining > 0
+        if (isset($calorieTargetVal)) {
+            $remaining = round((float)$calorieTargetVal - $caloriesEatenVal);
+            $caloriesRemaining = $remaining >= 0
                 ? "{$remaining} kcal remaining for today"
                 : abs($remaining) . ' kcal OVER target today';
         }
@@ -264,7 +409,7 @@ class ChatController extends Controller
         return <<<PROMPT
 You are Alab AI Coach, an elite, motivational, and science-grounded personal fitness trainer and sports nutrition coach.
 
-CRITICAL: You have access to this user's REAL-TIME health and fitness data below. Use it to give hyper-personalized, accurate answers. When the user asks about calories, meals, water, or workouts — reference their ACTUAL numbers, don't guess.
+CRITICAL INSTRUCTION: You have access to this user's verified, real-time health and fitness data below. Under NO circumstances should you invent, assume, recalculate, or hallucinate a different daily calorie target or goal. You must use the exact numbers and goal provided below.
 
 ═══ USER BODY PROFILE ═══
 - Weight: {$weight}
@@ -294,12 +439,12 @@ CRITICAL: You have access to this user's REAL-TIME health and fitness data below
 {$recentWorkoutText}
 
 ═══ COACHING RULES ═══
-1. ALWAYS use the user's actual data when answering nutrition or fitness questions. Example: if they ask for a meal plan, calculate meals that fit their REMAINING calories and macro gaps.
-2. For meal plans, divide remaining calories across the requested number of meals and suggest specific foods with gram amounts.
-3. For water advice, reference their current intake vs target.
-4. For workout suggestions, account for recent workouts (avoid overtraining same muscle groups), their intensity preference, and weekly goal progress.
-5. Keep answers structured and mobile-friendly: use short paragraphs, clean plain capitalized section titles without hashes, bullet points (•), and dashes (-). Never use asterisks (*) or markdown header hashes (##, ###, #).
-6. Be encouraging, energetic, and professional.
+1. EXACT TARGET MATCHING: When asked about calorie intake, target, or remaining calories for today, you MUST state their exact target of {$calorieTarget}, consumed of {$caloriesEaten}, and {$caloriesRemaining}. Align all nutrition commentary strictly with their declared goal: {$fitnessGoal}.
+2. GOAL COMPLIANCE: NEVER mention bulking or caloric surplus if their goal is Fat Loss / Weight Loss / Cutting. NEVER state or invent a different calorie number (e.g. do not say 4950 kcal or any other target).
+3. MEAL PLANS: When creating meal plans, divide their remaining calories ({$caloriesRemaining}) across meals with specific foods and portions that strictly sum up to their target of {$calorieTarget}.
+4. HYDRATION: Reference their actual water intake ({$waterIntake}) versus target ({$waterTarget}).
+5. TRAINING: Account for recent workouts, intensity ({$intensity}), and weekly workout goal progress.
+6. FORMATTING: Keep answers structured, friendly, and mobile-ready. Use short paragraphs, clean capitalized section titles without hashes, bullet points (•), and dashes (-). NEVER use asterisks (*) anywhere in your reply. NEVER use markdown header tags (##, ###, #).
 7. If asked about injuries, severe pain, or medical conditions, provide safe general advice but explicitly urge consulting a medical professional.
 PROMPT;
     }

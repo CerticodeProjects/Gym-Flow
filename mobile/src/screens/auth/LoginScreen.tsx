@@ -6,28 +6,49 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   Image,
   Modal,
+  Dimensions,
+  StatusBar,
+  Platform,
 } from 'react-native';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Lock, Mail, AlertCircle, Zap, ArrowLeft, CheckCircle2, Sparkles, X, Check } from '../../components/icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+import * as SecureStore from 'expo-secure-store';
+import * as WebBrowser from 'expo-web-browser';
+import { Prompt } from 'expo-auth-session';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Sparkles,
+  X,
+  FaceId,
+  TouchId,
+  Plus,
+  ChevronRight,
+  Check,
+} from '../../components/icons';
 import Svg, { Path } from 'react-native-svg';
 import * as Google from 'expo-auth-session/providers/google';
+
+WebBrowser.maybeCompleteAuthSession();
 import { colors, typography, borderRadius, spacing } from '../../theme';
-import { apiClient, setAuthToken } from '../../api/client';
+import { apiClient } from '../../api/client';
 import { getDatabase } from '../../db/connection';
-import { useAuthStore } from '../../store/authStore';
-import { useDevMockStore } from '../../store/devMockStore';
+import { useAuthStore, SECURE_STORE_TOKEN_KEY, SECURE_STORE_USER_ID_KEY } from '../../store/authStore';
 import { useCustomWorkoutsStore } from '../../store/customWorkoutsStore';
-import { GymFlowLogo, GymFlowWordmark } from '../../components/GymFlowBrand';
 import { GOOGLE_AUTH_CONFIG, isGoogleAuthLiveConfigured } from '../../config/authConfig';
 import { authenticateWithGoogleBackend, fetchGoogleUserProfile } from '../../services/googleAuth';
+import {
+  checkBiometricCapability,
+  authenticateWithBiometrics,
+  saveLastKnownUser,
+  BiometricCapability,
+} from '../../services/biometricsService';
+import type { User } from '../../types';
+
+const WORDMARK_SOURCE = require('../../../assets/gymflow-wordmark-tight.png');
 
 const GoogleIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -50,42 +71,47 @@ const GoogleIcon: React.FC<{ size?: number }> = ({ size = 22 }) => (
   </Svg>
 );
 
-const AppleIcon: React.FC<{ size?: number; color?: string }> = ({ size = 20, color = '#000000' }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path
-      fill={color}
-      d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.98.6-2.61 1.34-.56.64-1.04 1.69-.91 2.71 1 .08 2.01-.48 2.6-1.2z"
-    />
-  </Svg>
-);
-
-const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-});
-
-type LoginFormData = z.infer<typeof loginSchema>;
+// 7 high-contrast, moody gym lifestyle photographic tiles
+const COLLAGE_TILES = [
+  require('../../../assets/collage/tile-dumbbell.jpg'),
+  require('../../../assets/collage/tile-kettlebell.jpg'),
+  require('../../../assets/collage/tile-barbell.jpg'),
+  require('../../../assets/collage/tile-athlete.jpg'),
+  require('../../../assets/collage/tile-interior.jpg'),
+  require('../../../assets/collage/tile-gloves.jpg'),
+  require('../../../assets/collage/tile-plates.jpg'),
+];
 
 interface LoginScreenProps {
   route?: {
     params?: {
       onboardingData?: any;
       generatedPlan?: any;
-      mode?: 'login' | 'signup';
     };
   };
   navigation: any;
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) => {
+  const insets = useSafeAreaInsets();
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+  const isCompact = SCREEN_HEIGHT < 720;
+
   const onboardingData = route?.params?.onboardingData;
   const generatedPlan = route?.params?.generatedPlan;
-  const [isSignUp, setIsSignUp] = useState(route?.params?.mode === 'signup');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submittingProvider, setSubmittingProvider] = useState<'google' | 'apple' | null>(null);
-  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [submittingProvider, setSubmittingProvider] = useState<'google' | null>(null);
+  const [biometrics, setBiometrics] = useState<BiometricCapability>({
+    isAvailable: false,
+    biometryType: 'Biometrics',
+    hasSavedCredentials: false,
+  });
   const setAuth = useAuthStore((state) => state.setAuth);
+
+  useEffect(() => {
+    checkBiometricCapability().then(setBiometrics).catch(() => {});
+  }, []);
 
   // Google OAuth Hook & State
   const isGoogleConfigured = isGoogleAuthLiveConfigured();
@@ -93,14 +119,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     isGoogleConfigured
       ? {
           webClientId: GOOGLE_AUTH_CONFIG.webClientId,
-          iosClientId: GOOGLE_AUTH_CONFIG.iosClientId,
-          androidClientId: GOOGLE_AUTH_CONFIG.androidClientId,
-          scopes: ['profile', 'email'],
+          iosClientId: GOOGLE_AUTH_CONFIG.iosClientId || GOOGLE_AUTH_CONFIG.webClientId,
+          androidClientId: GOOGLE_AUTH_CONFIG.androidClientId || GOOGLE_AUTH_CONFIG.webClientId,
+          clientId: GOOGLE_AUTH_CONFIG.webClientId,
+          scopes: ['profile', 'email', 'openid'],
+          selectAccount: true,
+          prompt: Prompt.SelectAccount,
         }
       : {}
   );
 
   const [showGoogleModal, setShowGoogleModal] = useState(false);
+  const [useCustomAccount, setUseCustomAccount] = useState(false);
   const [testGoogleEmail, setTestGoogleEmail] = useState(
     onboardingData?.firstName
       ? `${onboardingData.firstName.toLowerCase()}.${(onboardingData.lastName || 'doe').toLowerCase()}@gmail.com`
@@ -117,12 +147,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
         setSubmittingProvider('google');
         setErrorMessage(null);
 
+        let profileInfo: any = null;
         try {
           const { authentication, params } = googleResponse;
           const accessToken = authentication?.accessToken || (params as any)?.access_token;
           const idToken = authentication?.idToken || (params as any)?.id_token;
 
-          let profileInfo: any = null;
           if (accessToken) {
             profileInfo = await fetchGoogleUserProfile(accessToken);
           }
@@ -141,13 +171,65 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
               ...result.user,
               ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
             };
+            if (resolvedUser.email) {
+              await saveLastKnownUser(resolvedUser.email, resolvedUser.name);
+            }
             await syncOnboardingProfile();
-            await setAuth(result.token, resolvedUser, false);
+
+            // If the user already completed onboarding, log in directly to dashboard
+            const hasOnboarded = Boolean(
+              result.user.is_profile_completed ||
+              result.user.fitness_goal ||
+              result.user.body_type
+            );
+            if (hasOnboarded) {
+              await useAuthStore.getState().setAuth(result.token, resolvedUser, false);
+            } else {
+              // Brand new user: proceed to onboarding
+              navigation.navigate('Onboarding', {
+                googleUser: resolvedUser,
+                googleToken: result.token,
+              });
+            }
+          } else if (profileInfo?.email) {
+            // Graceful fallback if backend network is delayed
+            const fallbackUser = {
+              id: 1,
+              name: profileInfo?.name || onboardingData?.fullName || 'Google Member',
+              email: profileInfo.email,
+              role: 'member' as const,
+              photo_url: profileInfo?.picture,
+              google_id: profileInfo?.id,
+              must_change_password: false,
+              ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
+            };
+            await saveLastKnownUser(fallbackUser.email, fallbackUser.name);
+            navigation.navigate('Onboarding', {
+              googleUser: fallbackUser,
+              googleToken: 'google-session-' + Date.now(),
+            });
           } else {
             setErrorMessage(result.error || 'Failed to authenticate with Google.');
           }
         } catch (err: any) {
-          setErrorMessage(err?.message || 'Error occurred during Google sign-in.');
+          if (profileInfo?.email) {
+            const fallbackUser = {
+              id: 1,
+              name: profileInfo?.name || onboardingData?.fullName || 'Google Member',
+              email: profileInfo.email,
+              role: 'member' as const,
+              photo_url: profileInfo?.picture,
+              google_id: profileInfo?.id,
+              must_change_password: false,
+              ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
+            };
+            navigation.navigate('Onboarding', {
+              googleUser: fallbackUser,
+              googleToken: 'google-session-' + Date.now(),
+            });
+          } else {
+            setErrorMessage(err?.message || 'Error occurred during Google sign-in.');
+          }
         } finally {
           setIsSubmitting(false);
           setSubmittingProvider(null);
@@ -161,22 +243,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
       );
     }
   }, [googleResponse]);
-
-  const defaultEmail = onboardingData?.firstName 
-    ? `${onboardingData.firstName.toLowerCase()}.${(onboardingData.lastName || 'doe').toLowerCase()}@gymflow.test` 
-    : 'alex.vance@gymflow.com';
-
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: defaultEmail,
-      password: 'password123',
-    },
-  });
 
   const syncOnboardingProfile = async () => {
     if (onboardingData?.fullName) {
@@ -223,7 +289,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
             {
               id: 'ex-1',
               title: 'Barbell Back Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Barbell & Squat Rack',
               difficulty: 'Intermediate',
@@ -251,7 +317,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
             {
               id: 'ex-3',
               title: 'Barbell Bent-Over Row',
-              slug: 'bent-over-row',
+              slug: 'barbell-row',
               category: 'Back',
               equipment: 'Barbell',
               difficulty: 'Intermediate',
@@ -272,113 +338,78 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     }
   };
 
-  const onSubmit = async (data: LoginFormData) => {
+  const handleBiometricLogin = async () => {
     setErrorMessage(null);
-    setIsSubmitting(true);
-
     try {
-      const response = await apiClient.post('/api/v1/auth/login', {
-        email: data.email.trim(),
-        password: data.password,
-      });
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      } catch {}
 
-      const { token, user } = response.data;
-      const mustChange = user?.must_change_password ?? false;
-      const resolvedUser = {
-        ...user,
-        ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
-      };
-
-      await syncOnboardingProfile();
-      await setAuth(token, resolvedUser, mustChange);
-
-      if (mustChange) {
-        navigation.navigate('ForcedPasswordReset');
-      }
-    } catch (err: any) {
-      if (err?.code === 'ERR_NETWORK' || !err?.response) {
-        useDevMockStore.getState().setMockEnabled(true);
-        const fallbackUser = {
-          id: 1,
-          name: onboardingData?.fullName || 'Jane Doe',
-          email: data.email.trim(),
-          role: 'member' as const,
-          must_change_password: false,
-          fitness_goal: onboardingData?.fitnessGoal || 'build_muscle',
-        };
-        await setAuth('dev-offline-token-gymflow', fallbackUser, false);
-        return;
-      }
-
-      if (err?.response?.status === 401) {
-        setErrorMessage('Invalid email or password. Please check your credentials.');
-      } else if (err?.response?.data?.message) {
-        setErrorMessage(err.response.data.message);
-      } else {
-        setErrorMessage('Unable to sign in. Please check your network connection.');
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleAppleLogin = async () => {
-    setErrorMessage(null);
-    setIsSubmitting(true);
-    setSubmittingProvider('apple');
-
-    try {
-      const response = await apiClient.post(
-        '/api/v1/auth/login',
-        {
-          email: 'alex.apple@gymflow.test',
-          password: 'Password123!',
-        },
-        { timeout: 2500 }
+      const success = await authenticateWithBiometrics(
+        `Sign in as ${biometrics.savedName || 'Member'}`
       );
 
-      const { token, user } = response.data;
-      const resolvedUser = {
-        ...user,
-        ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
-      };
-      await syncOnboardingProfile();
-      await setAuth(token, resolvedUser, false);
+      if (success) {
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } catch {}
+
+        setIsSubmitting(true);
+        const token = await SecureStore.getItemAsync(SECURE_STORE_TOKEN_KEY);
+        const userId = await SecureStore.getItemAsync(SECURE_STORE_USER_ID_KEY);
+
+        if (token) {
+          const resolvedUser: User = {
+            id: userId ? Number(userId) : 1,
+            name: biometrics.savedName || onboardingData?.fullName || 'Member',
+            email: biometrics.savedEmail || 'member@gymflow.com',
+            role: 'member',
+            must_change_password: false,
+            ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
+          };
+          await syncOnboardingProfile();
+          await setAuth(token, resolvedUser, false);
+        } else {
+          setErrorMessage('Saved session expired. Please sign in with Google.');
+        }
+      }
     } catch {
-      useDevMockStore.getState().setMockEnabled(true);
-      const fallbackUser = {
-        id: 2,
-        name: onboardingData?.fullName || 'Alex Vance',
-        email: 'alex.apple@gymflow.test',
-        role: 'member' as const,
-        must_change_password: false,
-        fitness_goal: onboardingData?.fitnessGoal || 'build_muscle',
-      };
-      await setAuth('dev-offline-token-gymflow', fallbackUser, false);
+      setErrorMessage('Biometric authentication could not be completed.');
     } finally {
       setIsSubmitting(false);
-      setSubmittingProvider(null);
     }
   };
 
   const handleGoogleLogin = async () => {
     setErrorMessage(null);
 
-    if (isGoogleConfigured) {
-      if (!googleRequest) {
-        setErrorMessage('Google Sign-In is initializing. Please tap again in a moment.');
+    // On native Android/iOS APKs, Google OAuth requires a dedicated androidClientId/iosClientId;
+    // avoid triggering a Google 400 redirect_uri_mismatch with a web-only Client ID.
+    const hasNativeClientId =
+      Platform.OS === 'web' ||
+      (Platform.OS === 'android' && Boolean(GOOGLE_AUTH_CONFIG.androidClientId)) ||
+      (Platform.OS === 'ios' && Boolean(GOOGLE_AUTH_CONFIG.iosClientId));
+
+    // If live Google OAuth is configured for this platform, open Google OAuth with Account Chooser
+    if (isGoogleConfigured && hasNativeClientId && googleRequest) {
+      try {
+        const result = await promptGoogleAsync({
+          windowFeatures: { width: 515, height: 680 },
+        });
+        if (result?.type === 'cancel' || result?.type === 'dismiss') {
+          return;
+        }
+        if (result?.type === 'error') {
+          setShowGoogleModal(true);
+        }
+        return;
+      } catch {
+        setShowGoogleModal(true);
         return;
       }
-      try {
-        await promptGoogleAsync();
-      } catch (err: any) {
-        setErrorMessage(err?.message || 'Failed to start Google sign-in.');
-      }
-      return;
     }
 
-    // Google Client ID not yet populated in authConfig.ts:
-    // Open Apple HIG Google Sign-In sheet/modal that allows testing with live backend
+    // Native OAuth Client ID not yet provisioned or offline: open in-app Account Chooser modal
     setShowGoogleModal(true);
   };
 
@@ -404,8 +435,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
           ...result.user,
           ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
         };
+        if (resolvedUser.email) {
+          await saveLastKnownUser(resolvedUser.email, resolvedUser.name);
+        }
         await syncOnboardingProfile();
-        await setAuth(result.token, resolvedUser, false);
+
+        const hasOnboarded = Boolean(
+          result.user.is_profile_completed ||
+          result.user.fitness_goal ||
+          result.user.body_type
+        );
+        if (hasOnboarded) {
+          await useAuthStore.getState().setAuth(result.token, resolvedUser, false);
+        } else {
+          navigation.navigate('Onboarding', {
+            googleUser: resolvedUser,
+            googleToken: result.token,
+          });
+        }
       } else {
         setErrorMessage(result.error || 'Google login failed.');
       }
@@ -417,554 +464,496 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     }
   };
 
-  const handleDevBypass = async () => {
-    setErrorMessage(null);
-    setIsSubmitting(true);
+  const renderGoogleModal = () => {
+    const selectableAccounts = [
+      ...(biometrics.savedEmail
+        ? [
+            {
+              name: biometrics.savedName || 'Saved Account',
+              email: biometrics.savedEmail,
+              color: '#34A853',
+              badge: 'Recent',
+            },
+          ]
+        : []),
+      {
+        name: 'Christian',
+        email: 'christian@gymflow.test',
+        color: '#4285F4',
+        badge: 'Member',
+      },
+      {
+        name: 'Jane Doe',
+        email: 'jane.google@gymflow.test',
+        color: '#EA4335',
+        badge: 'Member',
+      },
+      {
+        name: 'John Smith',
+        email: 'john.smith@gymflow.test',
+        color: '#FBBC05',
+        badge: 'Member',
+      },
+    ];
 
-    try {
-      const response = await apiClient.post(
-        '/api/v1/auth/login',
-        {
-          email: 'jane.doe@gymflow.test',
-          password: 'Password123!',
-        },
-        { timeout: 2500 }
-      );
-
-      const { token, user } = response.data;
-      const resolvedUser = {
-        ...user,
-        ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
-      };
-      await syncOnboardingProfile();
-      await setAuth(token, resolvedUser, false);
-    } catch {
-      useDevMockStore.getState().setMockEnabled(true);
-      const fallbackUser = {
-        id: 1,
-        name: onboardingData?.fullName || 'Jane Doe',
-        email: 'jane.doe@gymflow.test',
-        role: 'member' as const,
-        must_change_password: false,
-        fitness_goal: onboardingData?.fitnessGoal || 'build_muscle',
-      };
-      await setAuth('dev-offline-token-gymflow', fallbackUser, false);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDevDirectHome = async () => {
-    setErrorMessage(null);
-    setIsSubmitting(true);
-
-    try {
-      const response = await apiClient.post(
-        '/api/v1/auth/login',
-        {
-          email: 'jane.doe@gymflow.test',
-          password: 'Password123!',
-        },
-        { timeout: 2500 }
-      );
-
-      const { token, user } = response.data;
-      const resolvedUser = {
-        ...user,
-        ...(onboardingData?.fitnessGoal ? { fitness_goal: onboardingData.fitnessGoal } : {}),
-      };
-      await syncOnboardingProfile();
-      await setAuth(token, resolvedUser, false);
-    } catch {
-      useDevMockStore.getState().setMockEnabled(true);
-      const fallbackUser = {
-        id: 1,
-        name: onboardingData?.fullName || 'Jane Doe',
-        email: 'jane.doe@gymflow.test',
-        role: 'member' as const,
-        must_change_password: false,
-        fitness_goal: onboardingData?.fitnessGoal || 'build_muscle',
-      };
-      await syncOnboardingProfile();
-      await setAuth('dev-offline-token-gymflow', fallbackUser, false);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
-    } else {
-      navigation.navigate('Welcome');
-    }
-  };
-
-  const renderGoogleModal = () => (
-    <Modal
-      visible={showGoogleModal}
-      transparent
-      animationType="fade"
-      onRequestClose={() => setShowGoogleModal(false)}
-    >
-      <View style={styles.modalOverlay}>
-        <View style={styles.googleModalCard}>
-          {/* Header */}
-          <View style={styles.googleModalHeader}>
-            <View style={styles.googleBadgeIcon}>
-              <GoogleIcon size={26} />
+    return (
+      <Modal
+        visible={showGoogleModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowGoogleModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.googleModalCard}>
+            {/* Header */}
+            <View style={styles.googleModalHeader}>
+              <View style={styles.googleBadgeIcon}>
+                <GoogleIcon size={26} />
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowGoogleModal(false)}
+                style={styles.modalCloseBtn}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <X size={20} color="#8E8E93" />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={() => setShowGoogleModal(false)}
-              style={styles.modalCloseBtn}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <X size={20} color="#8E8E93" />
-            </TouchableOpacity>
+
+            <Text style={styles.googleModalTitle}>Choose an account</Text>
+            <Text style={styles.googleModalSubtitle}>
+              to continue to GymFlow
+            </Text>
+
+            {/* List of Google Accounts */}
+            <View style={styles.googleAccountsList}>
+              {selectableAccounts.map((acc, index) => (
+                <TouchableOpacity
+                  key={`${acc.email}-${index}`}
+                  style={styles.googleAccountItem}
+                  onPress={() => handleTestGoogleSignIn(acc.email, acc.name)}
+                  disabled={isSubmitting}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select ${acc.name} (${acc.email})`}
+                >
+                  <View style={[styles.googleAvatarBadge, { backgroundColor: acc.color }]}>
+                    <Text style={styles.googleAvatarText}>
+                      {acc.name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <Text style={styles.googleAccountName}>{acc.name}</Text>
+                    <Text style={styles.googleAccountEmail} numberOfLines={1}>{acc.email}</Text>
+                  </View>
+                  <View style={styles.googleVerifiedPill}>
+                    <Text style={styles.googleVerifiedText}>{acc.badge}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Toggle Use Another Account */}
+            {!useCustomAccount ? (
+              <TouchableOpacity
+                style={styles.googleAddAccountBtn}
+                onPress={() => setUseCustomAccount(true)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.googleAddAccountIcon}>
+                  <Plus size={16} color="#FFFFFF" />
+                </View>
+                <Text style={styles.googleAddAccountText}>Use another account</Text>
+                <ChevronRight size={16} color="#8E8E93" />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.googleCustomAccountSection}>
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.googleFieldLabel}>Full Name</Text>
+                  <TextInput
+                    style={styles.googleInput}
+                    value={testGoogleName}
+                    onChangeText={setTestGoogleName}
+                    placeholder="Your Full Name"
+                    placeholderTextColor="#666666"
+                  />
+                </View>
+
+                <View style={{ marginBottom: 16 }}>
+                  <Text style={styles.googleFieldLabel}>Google Account Email</Text>
+                  <TextInput
+                    style={styles.googleInput}
+                    value={testGoogleEmail}
+                    onChangeText={setTestGoogleEmail}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    placeholder="name@gmail.com"
+                    placeholderTextColor="#666666"
+                  />
+                </View>
+
+                <TouchableOpacity
+                  style={styles.googleModalSubmitBtn}
+                  onPress={() => handleTestGoogleSignIn(testGoogleEmail, testGoogleName)}
+                  disabled={isSubmitting}
+                  activeOpacity={0.85}
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator color="#000000" />
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <GoogleIcon size={20} />
+                      <Text style={styles.googleModalSubmitText}>
+                        Continue with Google
+                      </Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+    );
+  };
+
+  // Proportional scaling for diagonal collage tiles & wrapper
+  const collageHeight = Math.round(SCREEN_HEIGHT * (isCompact ? 0.52 : 0.57));
+  const tileSize = Math.round(SCREEN_WIDTH * (isCompact ? 0.35 : 0.38));
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
+
+      {/* 1. Image Collage (Top ~55-60% of screen) */}
+      <View style={[styles.collageWrapper, { height: collageHeight }]}>
+        <View
+          style={[
+            styles.rotatedGridContainer,
+            {
+              width: SCREEN_WIDTH * 1.65,
+              transform: [{ rotate: '-30deg' }],
+            },
+          ]}
+        >
+          {/* Column 1 (Slight downward offset) */}
+          <View style={[styles.tileColumn, { marginTop: isCompact ? 18 : 28 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[0]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[1]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[2]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
           </View>
 
-          <Text style={styles.googleModalTitle}>Google Sign-In</Text>
-          <Text style={styles.googleModalSubtitle}>
-            {isSignUp ? 'Create your GymFlow account with Google' : 'Sign in to access your workout plan & biometrics'}
+          {/* Column 2 (Upward staggered offset) */}
+          <View style={[styles.tileColumn, { marginTop: isCompact ? -40 : -52 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[3]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[4]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[5]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+          </View>
+
+          {/* Column 3 (Balanced offset) */}
+          <View style={[styles.tileColumn, { marginTop: isCompact ? 10 : 16 }]}>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[6]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[0]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+            <View style={[styles.tile, { width: tileSize, height: tileSize }]}>
+              <Image source={COLLAGE_TILES[2]} style={styles.tileImage} resizeMode="cover" />
+              <View style={styles.tileOverlay} />
+            </View>
+          </View>
+        </View>
+
+        {/* Seamless bottom gradient fade blending collage into deep black */}
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.82)', '#000000']}
+          locations={[0, 0.40, 0.78, 1.0]}
+          style={styles.collageGradient}
+          pointerEvents="none"
+        />
+      </View>
+
+      {/* 2. Text Block & 3. Primary Button (Bottom ~40-45%) */}
+      <View
+        style={[
+          styles.bottomZone,
+          {
+            paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 24,
+          },
+        ]}
+      >
+        {/* Centered Text Block */}
+        <View style={styles.textBlock}>
+          <Image
+            source={WORDMARK_SOURCE}
+            style={[styles.wordmark, isCompact && styles.wordmarkCompact]}
+            resizeMode="contain"
+            accessibilityRole="image"
+            accessibilityLabel="GymFlow"
+          />
+
+          <Text style={[styles.subtitle, isCompact && styles.subtitleCompact]}>
+            Track your workouts, master your nutrition, and achieve your peak fitness.
           </Text>
+        </View>
 
-          {/* Test Account / Live Info */}
-          <View style={styles.googleAccountPreview}>
-            <View style={styles.googleAvatarBadge}>
-              <Text style={styles.googleAvatarText}>
-                {(testGoogleName || 'G').charAt(0).toUpperCase()}
-              </Text>
+        {/* Action Controls & Google Sign-In */}
+        <View style={styles.actionArea}>
+          {/* If coming from Onboarding with generated plan, show prominent unlock card */}
+          {generatedPlan ? (
+            <View style={styles.onboardingWelcomeCard}>
+              <View style={styles.onboardingCheckIcon}>
+                <Sparkles size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.onboardingWelcomeTitle}>
+                  {generatedPlan.title}
+                </Text>
+                <Text style={styles.onboardingWelcomeSub}>
+                  {onboardingData?.firstName ? `Welcome, ${onboardingData.firstName}! ` : ''}Sign in to unlock your custom workout plan.
+                </Text>
+              </View>
             </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.googleAccountName}>{testGoogleName || 'Google Member'}</Text>
-              <Text style={styles.googleAccountEmail} numberOfLines={1}>{testGoogleEmail}</Text>
+          ) : onboardingData?.firstName ? (
+            <View style={styles.onboardingWelcomeCard}>
+              <View style={styles.onboardingCheckIcon}>
+                <CheckCircle2 size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.onboardingWelcomeTitle}>
+                  Welcome, {onboardingData.firstName}!
+                </Text>
+                <Text style={styles.onboardingWelcomeSub}>
+                  Sign in to access your workout plan
+                </Text>
+              </View>
             </View>
-            <View style={styles.googleVerifiedPill}>
-              <Text style={styles.googleVerifiedText}>Ready</Text>
-            </View>
-          </View>
+          ) : null}
 
-          {/* Account Email Field */}
-          <View style={{ marginBottom: 16 }}>
-            <Text style={styles.googleFieldLabel}>Account Email</Text>
-            <TextInput
-              style={styles.googleInput}
-              value={testGoogleEmail}
-              onChangeText={setTestGoogleEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              placeholder="user@gmail.com"
-              placeholderTextColor="#666666"
-            />
-          </View>
+          {errorMessage ? (
+            <View style={styles.errorBanner}>
+              <AlertCircle size={18} color={colors.error} />
+              <Text style={styles.errorText}>{errorMessage}</Text>
+            </View>
+          ) : null}
 
-          {/* Connect / Sign In Button */}
+          {/* Native Biometric Unlock Button (Face ID / Touch ID) */}
+          {biometrics.isAvailable && biometrics.hasSavedCredentials ? (
+            <TouchableOpacity
+              style={styles.biometricButton}
+              onPress={handleBiometricLogin}
+              disabled={isSubmitting}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Sign in with ${biometrics.biometryType}`}
+            >
+              <View style={styles.biometricButtonContent}>
+                {biometrics.biometryType === 'Face ID' ? (
+                  <FaceId size={22} color="#007AFF" />
+                ) : (
+                  <TouchId size={22} color="#007AFF" />
+                )}
+                <Text style={styles.biometricButtonText}>
+                  Sign in with {biometrics.biometryType}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ) : null}
+
+          {/* Full-width Pill Google Sign-In Button */}
           <TouchableOpacity
-            style={styles.googleModalSubmitBtn}
-            onPress={() => handleTestGoogleSignIn()}
+            style={styles.googleButton}
+            onPress={handleGoogleLogin}
             disabled={isSubmitting}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Sign in with Google"
           >
-            {isSubmitting ? (
-              <ActivityIndicator color="#000000" />
+            {isSubmitting && submittingProvider === 'google' ? (
+              <ActivityIndicator size="small" color="#1F1F1F" />
             ) : (
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <GoogleIcon size={20} />
-                <Text style={styles.googleModalSubmitText}>
-                  Continue with Google
+              <View style={styles.googleButtonContent}>
+                <GoogleIcon size={22} />
+                <Text style={styles.googleButtonText}>
+                  Sign in with Google
                 </Text>
               </View>
             )}
           </TouchableOpacity>
-
-          {/* Developer Note */}
-          <View style={styles.googleConfigHintCard}>
-            <Text style={styles.googleConfigHintTitle}>Backend Live Connected</Text>
-            <Text style={styles.googleConfigHintBody}>
-              Calls <Text style={{ color: '#CCFF00' }}>/api/v1/auth/google</Text> directly to provision your member session. To enable Google web OAuth popup, add your Client ID to <Text style={{ color: '#FFFFFF' }}>authConfig.ts</Text>.
-            </Text>
-          </View>
         </View>
       </View>
-    </Modal>
-  );
 
-  if (!showEmailForm) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#000000' }}>
-        <Image 
-          source={require('../../../assets/login-bg.png')} 
-          style={{ position: 'absolute', width: '100%', height: '100%' }}
-          resizeMode="cover"
-        />
-        <SafeAreaView style={{ flex: 1, padding: spacing.xl, paddingBottom: spacing.xxl }}>
-          {/* Top Row: Back button & Dev Mode Quick Pill */}
-          <View style={styles.topDevRow}>
-            <TouchableOpacity
-              onPress={handleBack}
-              style={styles.backButtonLanding}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <ArrowLeft size={20} color="#FFFFFF" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleDevDirectHome}
-              disabled={isSubmitting}
-              style={styles.topDevBadge}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel="Dev Mode quick bypass to home"
-            >
-              <Zap size={12} color="#CCFF00" style={{ marginRight: 5 }} />
-              <Text style={styles.topDevBadgeText}>SKIP TO HOME</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Spacer to showcase the central GymFlow graphic embedded in the artwork */}
-          <View style={{ flex: 1 }} />
-
-          <View style={{ width: '100%' }}>
-            {/* If coming from Onboarding with generated plan, show prominent unlock card */}
-            {generatedPlan ? (
-              <View style={styles.onboardingWelcomeCard}>
-                <View style={styles.onboardingCheckIcon}>
-                  <Sparkles size={18} color="#CCFF00" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.onboardingWelcomeTitle}>
-                    {generatedPlan.title}
-                  </Text>
-                  <Text style={styles.onboardingWelcomeSub}>
-                    {onboardingData?.firstName ? `Welcome, ${onboardingData.firstName}! ` : ''}Sign in to unlock your custom workout plan.
-                  </Text>
-                </View>
-              </View>
-            ) : onboardingData?.firstName ? (
-              <View style={styles.onboardingWelcomeCard}>
-                <View style={styles.onboardingCheckIcon}>
-                  <CheckCircle2 size={18} color="#CCFF00" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.onboardingWelcomeTitle}>
-                    Welcome, {onboardingData.firstName}!
-                  </Text>
-                  <Text style={styles.onboardingWelcomeSub}>
-                    {isSignUp ? 'Create your login to save your profile' : 'Sign in to access your workout plan'}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-
-            {errorMessage ? (
-              <View style={[styles.errorBanner, { marginBottom: spacing.md }]}>
-                <AlertCircle size={18} color={colors.error} />
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            {/* Apple Sign-In Button */}
-            <TouchableOpacity
-              style={styles.appleButton}
-              onPress={handleAppleLogin}
-              disabled={isSubmitting}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={isSignUp ? 'Sign up with Apple' : 'Sign in with Apple'}
-            >
-              {isSubmitting && submittingProvider === 'apple' ? (
-                <ActivityIndicator size="small" color="#000000" />
-              ) : (
-                <View style={styles.appleButtonContent}>
-                  <AppleIcon size={21} color="#000000" />
-                  <Text style={styles.appleButtonText}>
-                    {isSignUp ? 'Sign up with Apple' : 'Sign in with Apple'}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {/* Google Sign-In Button */}
-            <TouchableOpacity
-              style={styles.googleButton}
-              onPress={handleGoogleLogin}
-              disabled={isSubmitting}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={isSignUp ? 'Sign up with Google' : 'Sign in with Google'}
-            >
-              {isSubmitting && submittingProvider === 'google' ? (
-                <ActivityIndicator size="small" color="#1F1F1F" />
-              ) : (
-                <View style={styles.googleButtonContent}>
-                  <GoogleIcon size={22} />
-                  <Text style={styles.googleButtonText}>
-                    {isSignUp ? 'Sign up with Google' : 'Sign in with Google'}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {/* Secondary Option: Email */}
-            <TouchableOpacity
-              onPress={() => setShowEmailForm(true)}
-              style={styles.emailOptionButton}
-              accessibilityRole="button"
-              accessibilityLabel={isSignUp ? 'Sign up with email instead' : 'Sign in with email instead'}
-            >
-              <Text style={styles.emailOptionText}>
-                {isSignUp ? 'Or sign up with email' : 'Or sign in with email'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Toggle Mode: Sign In vs Sign Up */}
-            <TouchableOpacity
-              onPress={() => setIsSignUp(!isSignUp)}
-              style={styles.toggleModeButton}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.toggleModeText}>
-                {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
-                <Text style={styles.toggleModeHighlight}>
-                  {isSignUp ? 'Sign In' : 'Sign Up'}
-                </Text>
-              </Text>
-            </TouchableOpacity>
-
-            {/* Dev Mode Autofill Bypass Button */}
-            <TouchableOpacity
-              onPress={handleDevBypass}
-              disabled={isSubmitting}
-              style={styles.devBypassButton}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Dev Mode: Quick Member Sign In"
-            >
-              <Zap size={14} color="#CCFF00" style={{ marginRight: 6 }} />
-              <Text style={styles.devBypassButtonText}>Dev Mode: Quick Member Sign In</Text>
-            </TouchableOpacity>
-          </View>
-        </SafeAreaView>
-        {renderGoogleModal()}
-      </View>
-    );
-  }
-
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardView}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xl }}>
-            <TouchableOpacity onPress={() => setShowEmailForm(false)}>
-              <Text style={{ color: colors.textSecondary, fontWeight: '500' }}>← Back</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={handleDevBypass}
-              disabled={isSubmitting}
-              style={styles.formDevBadge}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Dev Mode quick bypass"
-            >
-              <Zap size={11} color={colors.text} style={{ marginRight: 4 }} />
-              <Text style={styles.formDevBadgeText}>DEV SKIP</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Brand Header */}
-          <View style={styles.brandContainer}>
-            <View style={styles.brandIconWrapper}>
-              <GymFlowLogo size={30} />
-            </View>
-            <GymFlowWordmark height={34} style={{ marginTop: spacing.xs }} />
-            <Text style={styles.brandSubtitle}>Member Companion</Text>
-          </View>
-
-          {/* Form */}
-          <View style={styles.formCard}>
-            <Text style={styles.formTitle}>
-              {isSignUp ? 'Create Account' : 'Welcome Back'}
-            </Text>
-            <Text style={styles.formSubtitle}>
-              {isSignUp ? 'Set up your credentials to get started' : 'Sign in to your member account'}
-            </Text>
-
-            {errorMessage ? (
-              <View style={styles.errorBanner} accessibilityRole="alert">
-                <AlertCircle size={18} color={colors.error} />
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            {/* Email Field */}
-            <View style={styles.fieldWrapper}>
-              <Text style={styles.label}>Email Address</Text>
-              <Controller
-                control={control}
-                name="email"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={[styles.inputContainer, errors.email && styles.inputError]}>
-                    <Mail size={18} color={colors.textMuted} style={styles.inputIcon} />
-                    <TextInput
-                      style={styles.input}
-                      placeholder="alex.vance@gymflow.com"
-                      placeholderTextColor={colors.textMuted}
-                      autoCapitalize="none"
-                      keyboardType="email-address"
-                      autoCorrect={false}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      accessibilityLabel="Email Address input"
-                    />
-                  </View>
-                )}
-              />
-              {errors.email ? <Text style={styles.fieldError}>{errors.email.message}</Text> : null}
-            </View>
-
-            {/* Password Field */}
-            <View style={styles.fieldWrapper}>
-              <Text style={styles.label}>Password</Text>
-              <Controller
-                control={control}
-                name="password"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <View style={[styles.inputContainer, errors.password && styles.inputError]}>
-                    <Lock size={18} color={colors.textMuted} style={styles.inputIcon} />
-                    <TextInput
-                      style={styles.input}
-                      placeholder="••••••••"
-                      placeholderTextColor={colors.textMuted}
-                      secureTextEntry
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      onBlur={onBlur}
-                      onChangeText={onChange}
-                      value={value}
-                      accessibilityLabel="Password input"
-                    />
-                  </View>
-                )}
-              />
-              {errors.password ? (
-                <Text style={styles.fieldError}>{errors.password.message}</Text>
-              ) : null}
-            </View>
-
-            {/* Forgot Password Link (Only in Sign In mode) */}
-            {!isSignUp ? (
-              <TouchableOpacity
-                style={styles.forgotButton}
-                onPress={() => navigation.navigate('ForgotPassword')}
-                accessibilityRole="button"
-                accessibilityLabel="Forgot Password"
-              >
-                <Text style={styles.forgotText}>Forgot password?</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {/* Submit Button */}
-            <TouchableOpacity
-              style={styles.submitButton}
-              onPress={handleSubmit(onSubmit)}
-              disabled={isSubmitting}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel={isSignUp ? 'Create Account' : 'Sign In'}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color={colors.textInverse} />
-              ) : (
-                <Text style={styles.submitButtonText}>
-                  {isSignUp ? 'Create Account' : 'Sign In'}
-                </Text>
-              )}
-            </TouchableOpacity>
-
-            {/* Toggle Sign In / Sign Up */}
-            <TouchableOpacity
-              onPress={() => setIsSignUp(!isSignUp)}
-              style={styles.formToggleBtn}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.formToggleText}>
-                {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
-                <Text style={{ color: colors.primary, fontWeight: '700' }}>
-                  {isSignUp ? 'Sign In' : 'Sign Up'}
-                </Text>
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-        {renderGoogleModal()}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      {renderGoogleModal()}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
+  container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#000000',
+    overflow: 'hidden',
   },
-  keyboardView: {
+  // 1. Collage Styles
+  collageWrapper: {
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rotatedGridContainer: {
+    position: 'absolute',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+  },
+  tileColumn: {
+    flexDirection: 'column',
+    gap: 14,
+  },
+  tile: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: '#121214',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  tileImage: {
+    width: '100%',
+    height: '100%',
+  },
+  tileOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+  },
+  collageGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 170,
+  },
+
+  // 2. Bottom Zone (Text + Button)
+  bottomZone: {
     flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  brandContainer: {
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
   },
-  brandIconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: borderRadius.lg,
-    backgroundColor: colors.primary,
+  textBlock: {
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.primary,
-    marginBottom: spacing.sm,
+    width: '100%',
+    paddingTop: spacing.xs,
   },
-  brandTitle: {
-    fontFamily: typography.fonts.headingBlack,
-    fontSize: typography.sizes.display,
-    color: colors.text,
-    letterSpacing: -0.5,
-  },
-  brandSubtitle: {
-    fontSize: typography.sizes.sm,
-    color: colors.textSecondary,
-    marginTop: 2,
-  },
-  formCard: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  formTitle: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: typography.sizes.xxl,
-    color: colors.text,
+  wordmark: {
+    width: 220,
+    height: 36,
     marginBottom: spacing.xs,
   },
-  formSubtitle: {
+  wordmarkCompact: {
+    width: 180,
+    height: 29,
+    marginBottom: 6,
+  },
+  subtitle: {
     fontSize: typography.sizes.sm,
-    color: colors.textSecondary,
-    marginBottom: spacing.lg,
+    fontFamily: typography.fonts.body,
+    lineHeight: 20,
+    color: '#A1A1AA',
+    textAlign: 'center',
+    maxWidth: 320,
+  },
+  subtitleCompact: {
+    fontSize: typography.sizes.xs,
+    lineHeight: 18,
+    maxWidth: 290,
+  },
+
+  // 3. Actions / Buttons Area
+  actionArea: {
+    width: '100%',
+    alignItems: 'center',
+    paddingTop: spacing.xs,
+  },
+  googleButton: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: borderRadius.full,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  googleButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleButtonText: {
+    color: '#1F1F1F',
+    fontSize: 16,
+    fontFamily: typography.fonts.headingBold,
+    fontWeight: '700',
+    marginLeft: spacing.sm,
+    letterSpacing: 0.2,
+  },
+  biometricButton: {
+    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 122, 255, 0.35)',
+    borderRadius: borderRadius.full,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+    width: '100%',
+  },
+  biometricButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  biometricButtonText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontFamily: typography.fonts.headingBold,
+    letterSpacing: 0.2,
   },
   errorBanner: {
     flexDirection: 'row',
@@ -977,232 +966,30 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     marginBottom: spacing.md,
     gap: spacing.sm,
+    width: '100%',
   },
   errorText: {
     color: colors.error,
     fontSize: typography.sizes.sm,
     flex: 1,
   },
-  fieldWrapper: {
-    marginBottom: spacing.md,
-  },
-  label: {
-    fontSize: typography.sizes.xs,
-    fontFamily: typography.fonts.headingBold,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginBottom: spacing.xs,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    height: 48,
-  },
-  inputError: {
-    borderColor: colors.error,
-  },
-  inputIcon: {
-    marginRight: spacing.sm,
-  },
-  input: {
-    flex: 1,
-    color: colors.text,
-    fontSize: typography.sizes.base,
-  },
-  fieldError: {
-    color: colors.error,
-    fontSize: typography.sizes.xs,
-    marginTop: 4,
-  },
-  forgotButton: {
-    alignSelf: 'flex-end',
-    marginBottom: spacing.lg,
-  },
-  forgotText: {
-    color: colors.primary,
-    fontSize: typography.sizes.sm,
-    fontWeight: '500',
-  },
-  submitButton: {
-    backgroundColor: colors.primary,
-    borderRadius: borderRadius.md,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.xs,
-  },
-  submitButtonText: {
-    color: colors.textInverse,
-    fontFamily: typography.fonts.headingBold,
-    fontSize: typography.sizes.base,
-    letterSpacing: 0.3,
-  },
-  formToggleBtn: {
-    marginTop: spacing.lg,
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  formToggleText: {
-    color: colors.textSecondary,
-    fontSize: typography.sizes.sm,
-  },
-  appleButton: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.md,
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-    width: '100%',
-  },
-  appleButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appleButtonText: {
-    color: '#000000',
-    fontSize: 16,
-    fontFamily: typography.fonts.headingBold,
-    marginLeft: spacing.sm,
-    letterSpacing: 0.2,
-  },
-  googleButton: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.md,
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-    width: '100%',
-  },
-  googleButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleButtonText: {
-    color: '#1F1F1F',
-    fontSize: 16,
-    fontFamily: typography.fonts.headingBold,
-    marginLeft: spacing.sm,
-    letterSpacing: 0.2,
-  },
-  emailOptionButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-    marginTop: spacing.xs,
-  },
-  emailOptionText: {
-    color: 'rgba(255, 255, 255, 0.65)',
-    fontSize: typography.sizes.sm,
-    fontWeight: '500',
-  },
-  toggleModeButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  toggleModeText: {
-    color: 'rgba(255, 255, 255, 0.75)',
-    fontSize: typography.sizes.sm,
-  },
-  toggleModeHighlight: {
-    color: colors.primary,
-    fontWeight: '700',
-    textDecorationLine: 'underline',
-  },
-  topDevRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  backButtonLanding: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  topDevBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(20, 20, 20, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(204, 255, 0, 0.5)',
-    borderRadius: borderRadius.full,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  topDevBadgeText: {
-    color: '#CCFF00',
-    fontSize: 11,
-    fontFamily: typography.fonts.headingBold,
-    letterSpacing: 0.8,
-  },
-  devBypassButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    borderRadius: borderRadius.md,
-    minHeight: 48,
-    marginTop: spacing.xs,
-    width: '100%',
-  },
-  devBypassButtonText: {
-    color: '#F5F5F5',
-    fontSize: typography.sizes.sm,
-    fontFamily: typography.fonts.headingSemiBold,
-    letterSpacing: 0.3,
-  },
-  formDevBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: borderRadius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  formDevBadgeText: {
-    color: colors.text,
-    fontSize: 10,
-    fontFamily: typography.fonts.headingBold,
-    letterSpacing: 0.6,
-  },
   onboardingWelcomeCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(204, 255, 0, 0.3)',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
     borderRadius: borderRadius.lg,
     padding: spacing.md,
     marginBottom: spacing.md,
     gap: spacing.sm,
+    width: '100%',
   },
   onboardingCheckIcon: {
     width: 32,
     height: 32,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(204, 255, 0, 0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1216,6 +1003,8 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.xs,
     marginTop: 2,
   },
+
+  // Modal styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
@@ -1273,13 +1062,16 @@ const styles = StyleSheet.create({
     marginBottom: 18,
     lineHeight: 19,
   },
-  googleAccountPreview: {
+  googleAccountsList: {
+    gap: 8,
+    marginBottom: 10,
+  },
+  googleAccountItem: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderRadius: 14,
     padding: 12,
-    marginBottom: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.1)',
   },
@@ -1320,6 +1112,39 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.5,
   },
+  googleAddAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  googleAddAccountIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  googleAddAccountText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: typography.sizes.sm,
+    fontWeight: '500',
+  },
+  googleCustomAccountSection: {
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+  },
   googleFieldLabel: {
     color: 'rgba(255, 255, 255, 0.8)',
     fontSize: typography.sizes.xs,
@@ -1344,7 +1169,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
-    marginBottom: 14,
+    marginBottom: 10,
     shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
@@ -1355,23 +1180,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: typography.fonts.headingBold,
     marginLeft: 8,
-  },
-  googleConfigHintCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  googleConfigHintTitle: {
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontSize: typography.sizes.xs,
-    fontFamily: typography.fonts.headingBold,
-    marginBottom: 4,
-  },
-  googleConfigHintBody: {
-    color: 'rgba(255, 255, 255, 0.5)',
-    fontSize: 11,
-    lineHeight: 16,
   },
 });

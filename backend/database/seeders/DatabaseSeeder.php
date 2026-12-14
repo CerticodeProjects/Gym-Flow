@@ -230,7 +230,7 @@ class DatabaseSeeder extends Seeder
         User::create([
             'name'                 => 'GymFlow Admin',
             'email'                => 'admin@gymflow.test',
-            'password'             => Hash::make('AdminPass!99'),
+            'password'             => Hash::make(env('SEED_ADMIN_PASSWORD', 'AdminPass!99')),
             'role'                 => 'admin',
             'must_change_password' => false,
         ]);

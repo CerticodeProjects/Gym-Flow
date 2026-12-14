@@ -65,6 +65,7 @@ export interface GetWorkoutsOptions {
 }
 
 export interface GetSessionsOptions {
+  scope?: 'all' | 'booked';
   forceRefresh?: boolean;
   from?: string;
   to?: string;
@@ -116,6 +117,7 @@ export interface ISyncRepository {
   getWorkoutById(id: string, options?: { forceRefresh?: boolean }): Promise<Workout | null>;
   getSessions(options?: GetSessionsOptions): Promise<Session[]>;
   cancelSession(sessionId: string, reason?: string): Promise<CancelSessionResult>;
+  bookSession(sessionId: string): Promise<{ success: boolean; session?: Session; message?: string }>;
   getProgressHistory(period?: string, options?: { forceRefresh?: boolean }): Promise<ProgressHistoryResponse>;
   getPreferences(options?: { forceRefresh?: boolean }): Promise<Preferences | null>;
   updatePreferences(pref: Partial<Preferences>): Promise<Preferences>;

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Flame, Salad, HeartPulse, Leaf, Plus } from '../icons';
+import { Flame, Salad, HeartPulse, Leaf, Plus, Clock, ChevronDown, ChevronRight } from '../icons';
+import { formatLoggedTime } from './LoggedFoodsList';
 
 export const MEAL_TYPES = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] as const;
 export type MealType = (typeof MEAL_TYPES)[number];
@@ -20,6 +21,12 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
   mealBreakdown,
   onAddMeal,
 }) => {
+  const [expandedMeals, setExpandedMeals] = useState<Record<string, boolean>>({});
+
+  const toggleMealExpand = (meal: MealType) => {
+    setExpandedMeals((prev) => ({ ...prev, [meal]: !prev[meal] }));
+  };
+
   return (
     <View>
       <View style={styles.sectionHeaderRow}>
@@ -29,6 +36,12 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
         {MEAL_TYPES.map((meal, index) => {
           const data = mealBreakdown[meal];
           const isLast = index === MEAL_TYPES.length - 1;
+          const isExpanded = Boolean(expandedMeals[meal]);
+          const latestTime =
+            data.entries && data.entries.length > 0
+              ? formatLoggedTime(data.entries[0]?.logged_at)
+              : '';
+
           const renderMealIcon = () => {
             switch (meal) {
               case 'Breakfast':
@@ -44,13 +57,30 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
 
           return (
             <View key={meal}>
-              <View style={styles.mealRow}>
+              <TouchableOpacity
+                style={styles.mealRow}
+                onPress={() => data.count > 0 && toggleMealExpand(meal)}
+                activeOpacity={data.count > 0 ? 0.7 : 1}
+              >
                 <View style={styles.mealLeft}>
                   {renderMealIcon()}
                   <View>
-                    <Text style={styles.mealName}>{meal}</Text>
+                    <View style={styles.mealNameRow}>
+                      <Text style={styles.mealName}>{meal}</Text>
+                      {data.count > 0 && (
+                        <View style={{ marginLeft: 4 }}>
+                          {isExpanded ? (
+                            <ChevronDown size={12} color="rgba(255, 255, 255, 0.45)" />
+                          ) : (
+                            <ChevronRight size={12} color="rgba(255, 255, 255, 0.45)" />
+                          )}
+                        </View>
+                      )}
+                    </View>
                     <Text style={styles.mealMeta}>
-                      {data.count > 0 ? `${data.count} ${data.count === 1 ? 'item' : 'items'}` : 'Not logged'}
+                      {data.count > 0
+                        ? `${data.count} ${data.count === 1 ? 'item' : 'items'}${latestTime ? ` · ${latestTime}` : ''}`
+                        : 'Not logged'}
                     </Text>
                   </View>
                 </View>
@@ -61,7 +91,10 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
                   </Text>
                   <TouchableOpacity
                     style={styles.mealAddBtn}
-                    onPress={() => onAddMeal(meal)}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onAddMeal(meal);
+                    }}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     accessibilityRole="button"
                     accessibilityLabel={`Add food to ${meal}`}
@@ -69,7 +102,35 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
                     <Plus size={16} color="#FFFFFF" strokeWidth={2.4} />
                   </TouchableOpacity>
                 </View>
-              </View>
+              </TouchableOpacity>
+
+              {/* Expandable sub-items logged with timestamp */}
+              {isExpanded && data.entries && data.entries.length > 0 && (
+                <View style={styles.expandedItemList}>
+                  {data.entries.map((item: any, itemIdx: number) => {
+                    const itemTime = formatLoggedTime(item.logged_at);
+                    return (
+                      <View key={item.id || itemIdx} style={styles.subItemRow}>
+                        <View style={styles.subItemInfo}>
+                          <Text style={styles.subItemName} numberOfLines={1}>
+                            {item.food_name}
+                          </Text>
+                          <Text style={styles.subItemMacros}>
+                            {item.calories} kcal · P {item.protein_g?.toFixed(0) ?? 0}g · C {item.carbs_g?.toFixed(0) ?? 0}g · F {item.fat_g?.toFixed(0) ?? 0}g
+                          </Text>
+                        </View>
+                        {itemTime ? (
+                          <View style={styles.subItemTimeTag}>
+                            <Clock size={10} color="#FFFFFF" style={{ marginRight: 3.5 }} />
+                            <Text style={styles.subItemTimeText}>{itemTime}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
               {!isLast && <View style={styles.rowDivider} />}
             </View>
           );
@@ -115,6 +176,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  mealNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   mealName: {
     fontSize: 15,
     fontWeight: '600',
@@ -150,6 +215,50 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  expandedItemList: {
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 4,
+  },
+  subItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    paddingLeft: 46,
+  },
+  subItemInfo: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  subItemName: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.9)',
+    letterSpacing: -0.1,
+  },
+  subItemMacros: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.45)',
+    marginTop: 2,
+  },
+  subItemTimeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    flexShrink: 0,
+  },
+  subItemTimeText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    letterSpacing: -0.1,
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,

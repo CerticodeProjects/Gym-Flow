@@ -12,7 +12,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { ChevronLeft, Sparkles } from '../components/icons';
+import { Sparkles } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { colors } from '../theme';
 import { useCustomWorkoutsStore, CustomRoutineWorkout } from '../store/customWorkoutsStore';
 import {
@@ -182,7 +183,8 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
       {currentStep <= 2 && (
         <View style={styles.setupHeader}>
           <View style={styles.setupNavBar}>
-            <TouchableOpacity
+            <BackButton
+              style={styles.setupBackButton}
               onPress={() => {
                 if (currentStep === 1) {
                   navigation.goBack();
@@ -190,14 +192,8 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
                   setCurrentStep(1);
                 }
               }}
-              style={styles.setupBackButton}
-              activeOpacity={0.6}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityRole="button"
               accessibilityLabel="Go back"
-            >
-              <ChevronLeft size={24} color="#007AFF" />
-            </TouchableOpacity>
+            />
           </View>
 
           <View style={styles.progressTrack}>
@@ -331,7 +327,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
               accessibilityLabel="Generate AI Workout"
             >
               <View style={styles.btnRow}>
-                <Sparkles size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                <Sparkles size={18} color="#000000" style={{ marginRight: 8 }} />
                 <Text style={styles.primaryButtonText}>Generate AI Workout</Text>
               </View>
             </TouchableOpacity>
@@ -410,7 +406,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 1.5,
   },
   scrollContent: {
@@ -433,21 +429,21 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   primaryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#007AFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 4,
   },
   primaryButtonText: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: '#000000',
     letterSpacing: -0.3,
   },
   btnRow: {

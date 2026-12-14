@@ -3,6 +3,55 @@ import { handleSimulation, isAuthorized, unauthorized } from './middleware';
 import { validCredentials, seedLogin, state } from './fixtures/seed';
 
 export const authHandlers = [
+  // POST /api/v1/auth/register
+  http.post('*/api/v1/auth/register', async ({ request }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+
+    const body = (await request.json().catch(() => ({}))) as { email?: string; password?: string; name?: string };
+    const email = body.email?.trim();
+    const password = body.password;
+    const name = body.name?.trim() || (email ? email.split('@')[0] : 'Member');
+
+    if (!email || !password) {
+      return HttpResponse.json(
+        {
+          message: 'The given data was invalid.',
+          errors: {
+            ...(!email ? { email: ['The email field is required.'] } : {}),
+            ...(!password ? { password: ['The password field is required.'] } : {}),
+          },
+        },
+        { status: 422 },
+      );
+    }
+
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return HttpResponse.json(
+        {
+          message: 'The given data was invalid.',
+          errors: { email: ['The email must be a valid email address.'] },
+        },
+        { status: 422 },
+      );
+    }
+
+    return HttpResponse.json(
+      {
+        token: 'registered-member-token-' + Date.now(),
+        user: {
+          id: 100,
+          name,
+          email,
+          role: 'member',
+          must_change_password: false,
+          photo_url: null,
+        },
+      },
+      { status: 201 },
+    );
+  }),
+
   // POST /api/v1/auth/login
   http.post('*/api/v1/auth/login', async ({ request }) => {
     const sim = await handleSimulation(request);

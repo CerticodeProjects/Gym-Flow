@@ -1,24 +1,24 @@
 import { useDevMockStore } from '../store/devMockStore';
-import { server } from '@handlers/server';
 
 /**
- * Initializes the MSW mock API layer in React Native runtime.
- * Allows frontend standalone demonstration with full realistic mock data.
+ * Initializes the MSW mock API layer in React Native runtime only when explicitly enabled in dev.
+ * Lazy-requires @handlers/server so production APKs avoid MSW startup overhead.
  */
 export async function initMocks(): Promise<void> {
   const isMockEnabled = useDevMockStore.getState().isMockEnabled;
   if (!isMockEnabled) {
-    console.log('[MSW] In-app mock mode is DISABLED. Using live network.');
     return;
   }
 
-  console.log('[MSW] Initializing In-App Mock API layer...');
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { server } = require('@handlers/server');
     server.listen({
       onUnhandledRequest: 'bypass',
     });
-    console.log('[MSW] Mock API layer active and intercepting requests.');
   } catch (error) {
-    console.error('[MSW] Failed to start MSW server in React Native:', error);
+    if (__DEV__) {
+      console.warn('[MSW] Mock layer unavailable:', error);
+    }
   }
 }

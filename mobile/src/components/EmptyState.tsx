@@ -6,6 +6,7 @@ import { colors, typography, borderRadius, spacing } from '../theme';
 
 interface EmptyStateProps extends AccessibilityProps {
   icon?: LucideIcon;
+  iconColor?: string;
   title: string;
   description: string;
   actionLabel?: string;
@@ -18,6 +19,7 @@ interface EmptyStateProps extends AccessibilityProps {
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
   icon: Icon,
+  iconColor,
   title,
   description,
   actionLabel,
@@ -33,7 +35,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       {Icon && (
         <View style={styles.iconWrapper}>
           <View style={styles.iconContainer}>
-            <Icon size={32} color={colors.textSecondary} strokeWidth={1.5} />
+            <Icon size={32} color={iconColor || colors.textSecondary} strokeWidth={1.5} />
           </View>
         </View>
       )}

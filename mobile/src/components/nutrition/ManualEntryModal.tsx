@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   saveBtn: {
-    backgroundColor: '#30D158',
+    backgroundColor: '#4ADE80',
     paddingVertical: 15,
     borderRadius: 14,
     alignItems: 'center',

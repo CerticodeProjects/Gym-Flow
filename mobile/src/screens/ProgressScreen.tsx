@@ -22,8 +22,9 @@ import {
   Plus,
   Calendar,
   CheckCircle2,
-  TrendingUp,
   Sparkles,
+  Target,
+  X,
 } from '../components/icons';
 import Svg, {
   Rect,
@@ -34,21 +35,43 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { colors, typography, borderRadius, spacing } from '../theme';
+import { BackButton } from '../components/BackButton';
 import { WorkoutCardSkeleton } from '../components/SkeletonLoader';
 import { ErrorCard } from '../components/ErrorCard';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { getDatabase } from '../db/connection';
-import { DarkVeil } from '../components/DarkVeil';
 import { GlideSelect } from '../components/GlideSelect';
+import { useAuthStore } from '../store/authStore';
+import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
 import type { ProgressHistoryResponse } from '../types';
+
+const APPLE_FONT_FAMILY = Platform.OS === 'web'
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
+
+function calcDailyWaterTargetMl(weightKg: number = 70, intensity: string = 'moderate'): number {
+  const base = Math.round(weightKg * 35);
+  const bonus = (intensity || '').toUpperCase() === 'HIGH' ? 500 : 0;
+  return base + bonus;
+}
+
+function calcDailyWorkoutCalorieGoal(intensity: string = 'moderate', dailyCalorieTarget?: number | null): number {
+  if (dailyCalorieTarget && dailyCalorieTarget > 0) {
+    return Math.round(dailyCalorieTarget * 0.20);
+  }
+  const norm = (intensity || '').toLowerCase();
+  if (norm === 'high') return 500;
+  if (norm === 'light') return 300;
+  return 400;
+}
 
 type MetricType = 'workout' | 'nutrition' | 'water';
 type PeriodType = '7d' | '30d' | '90d';
 
 const METRIC_TABS: { id: MetricType; label: string; icon: any; color: string; tint: string }[] = [
-  { id: 'workout', label: 'Workouts', icon: Flame, color: '#FF453A', tint: 'rgba(255, 69, 58, 0.15)' },
-  { id: 'nutrition', label: 'Nutrition', icon: Salad, color: '#30D158', tint: 'rgba(48, 209, 88, 0.15)' },
-  { id: 'water', label: 'Water', icon: Droplets, color: '#0A84FF', tint: 'rgba(10, 132, 255, 0.15)' },
+  { id: 'workout', label: 'Workouts', icon: Flame, color: '#FF3366', tint: 'rgba(255, 51, 102, 0.15)' },
+  { id: 'nutrition', label: 'Nutrition', icon: Salad, color: '#4ADE80', tint: 'rgba(74, 222, 128, 0.15)' },
+  { id: 'water', label: 'Water', icon: Droplets, color: '#0FB6EB', tint: 'rgba(15, 182, 235, 0.15)' },
 ];
 
 const PERIOD_TABS: { id: PeriodType; label: string }[] = [
@@ -155,8 +178,9 @@ export const ProgressScreen: React.FC = () => {
         );
         CREATE TABLE IF NOT EXISTS NutritionEntry (
           id TEXT PRIMARY KEY,
-          meal_type TEXT,
+          food_name TEXT,
           name TEXT,
+          meal_type TEXT,
           calories INTEGER NOT NULL,
           protein_g REAL DEFAULT 0,
           carbs_g REAL DEFAULT 0,
@@ -176,6 +200,50 @@ export const ProgressScreen: React.FC = () => {
           updated_at TEXT
         );
       `);
+
+      // Ensure missing columns exist defensively across all table schema variations
+      try { await db.execAsync('ALTER TABLE NutritionEntry ADD COLUMN food_name TEXT;'); } catch {}
+      try { await db.execAsync('ALTER TABLE NutritionEntry ADD COLUMN name TEXT;'); } catch {}
+      try { await db.execAsync('ALTER TABLE ProgressEntry ADD COLUMN workout_title TEXT;'); } catch {}
+      try { await db.execAsync('ALTER TABLE Preferences ADD COLUMN weight_kg REAL;'); } catch {}
+      try { await db.execAsync('ALTER TABLE Preferences ADD COLUMN daily_nutrition_target_calories INTEGER;'); } catch {}
+      try { await db.execAsync('ALTER TABLE Preferences ADD COLUMN fitness_goal TEXT;'); } catch {}
+
+      // Read real user preferences and biometrics safely
+      let prefs: any = null;
+      try {
+        prefs = await db.getFirstAsync<any>('SELECT * FROM Preferences WHERE id = ?', ['default']);
+      } catch (prefErr) {
+        console.warn('[ProgressScreen] Error reading Preferences:', prefErr);
+      }
+
+      const user = useAuthStore.getState().user;
+
+      // 1. Dynamic Nutrition Target
+      let targetNutritionCalories = prefs?.daily_nutrition_target_calories || user?.daily_calorie_target || null;
+      if (!targetNutritionCalories && user?.weight_kg && user?.height_cm) {
+        try {
+          const calculated = calculateDailyCalorieTarget({
+            weightKg: user.weight_kg,
+            heightCm: user.height_cm,
+            gender: user.gender || 'male',
+            birthdate: user.birthdate,
+            fitnessGoal: user.fitness_goal || prefs?.fitness_goal || 'build_muscle',
+          });
+          targetNutritionCalories = calculated.targetCalories;
+        } catch (calcErr) {
+          console.warn('[ProgressScreen] Calorie target calc fallback:', calcErr);
+        }
+      }
+      const finalNutritionTarget = targetNutritionCalories && targetNutritionCalories > 0 ? targetNutritionCalories : 2200;
+
+      // 2. Dynamic Water Goal
+      const memberWeight = prefs?.weight_kg || user?.weight_kg || 70;
+      const memberIntensity = prefs?.intensity || 'moderate';
+      const finalWaterTarget = calcDailyWaterTargetMl(memberWeight, memberIntensity);
+
+      // 3. Dynamic Workout Calorie Goal
+      const finalWorkoutGoal = calcDailyWorkoutCalorieGoal(memberIntensity, finalNutritionTarget);
 
       const daysCount = selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90;
       const now = new Date();
@@ -226,7 +294,7 @@ export const ProgressScreen: React.FC = () => {
         label: calendarBuckets[k]?.label || '',
         value: workoutMap[k]?.calories || 0,
         durationMin: workoutMap[k]?.durationMin || 0,
-        goal: 400,
+        goal: finalWorkoutGoal,
       }));
 
       const totalWorkouts = workoutRows.length;
@@ -253,7 +321,12 @@ export const ProgressScreen: React.FC = () => {
 
       // 2. Fetch & Compute Nutrition Data
       const nutritionRows = await db.getAllAsync<any>(
-        'SELECT id, meal_type, name, calories, protein_g, carbs_g, fat_g, logged_at, date_key FROM NutritionEntry WHERE date_key >= ? ORDER BY logged_at DESC',
+        `SELECT id, meal_type, 
+                COALESCE(NULLIF(food_name, ''), NULLIF(name, ''), 'Meal') AS food_name, 
+                calories, protein_g, carbs_g, fat_g, logged_at, date_key 
+         FROM NutritionEntry 
+         WHERE date_key >= ? 
+         ORDER BY logged_at DESC`,
         [cutoffDateKey]
       );
 
@@ -282,10 +355,12 @@ export const ProgressScreen: React.FC = () => {
         dateKey: k,
         label: calendarBuckets[k]?.label || '',
         value: nutritionMap[k] || 0,
-        goal: 2200,
+        goal: finalNutritionTarget,
       }));
 
-      const nutritionDaysMet = nutritionDailySeries.filter((d) => d.value >= 1600 && d.value <= 2600).length;
+      const nutritionDaysMet = nutritionDailySeries.filter(
+        (d) => d.value >= Math.round(finalNutritionTarget * 0.8) && d.value <= Math.round(finalNutritionTarget * 1.2)
+      ).length;
 
       setNutritionData({
         totalCalories: totalNutCalories,
@@ -293,12 +368,12 @@ export const ProgressScreen: React.FC = () => {
         totalProtein: Math.round(sumProtein),
         totalCarbs: Math.round(sumCarbs),
         totalFat: Math.round(sumFat),
-        targetCalories: 2200,
+        targetCalories: finalNutritionTarget,
         goalMetDays: nutritionDaysMet,
         dailySeries: nutritionDailySeries,
         recentLogs: nutritionRows.slice(0, 8).map((r) => ({
           id: r.id,
-          name: r.name || 'Meal',
+          name: r.food_name || r.name || 'Meal',
           mealType: r.meal_type || 'meal',
           date: r.logged_at,
           calories: r.calories || 0,
@@ -332,15 +407,15 @@ export const ProgressScreen: React.FC = () => {
         dateKey: k,
         label: calendarBuckets[k]?.label || '',
         value: waterMap[k] || 0,
-        goal: 2500,
+        goal: finalWaterTarget,
       }));
 
-      const waterDaysMet = waterDailySeries.filter((d) => d.value >= 2500).length;
+      const waterDaysMet = waterDailySeries.filter((d) => d.value >= finalWaterTarget).length;
 
       setWaterData({
         totalMl: totalWaterMl,
         dailyAvgMl: Math.round(totalWaterMl / daysCount),
-        dailyGoalMl: 2500,
+        dailyGoalMl: finalWaterTarget,
         goalMetDays: waterDaysMet,
         dailySeries: waterDailySeries,
         recentLogs: waterRows.slice(0, 8).map((r) => ({
@@ -354,9 +429,12 @@ export const ProgressScreen: React.FC = () => {
       if (forceRefresh) {
         try {
           await repo.getProgressHistory(selectedPeriod, { forceRefresh: true });
-        } catch {}
+        } catch (syncErr) {
+          console.warn('[ProgressScreen] Repo background sync error:', syncErr);
+        }
       }
     } catch (err) {
+      console.error('[ProgressScreen] loadData error:', err);
       setError('Unable to load progress. Showing cached records.');
     } finally {
       setIsLoading(false);
@@ -369,6 +447,17 @@ export const ProgressScreen: React.FC = () => {
       loadData();
     }, [loadData])
   );
+
+  const handleGoBack = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    if (navigation?.canGoBack && navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('DashboardTab');
+    }
+  };
 
   const handleRefresh = () => {
     setIsRefreshing(true);
@@ -394,24 +483,26 @@ export const ProgressScreen: React.FC = () => {
   // Active theme configuration based on activeMetric
   const activeConfig = useMemo(() => {
     switch (activeMetric) {
-      case 'workout':
+      case 'workout': {
+        const workoutGoal = workoutData.dailySeries[0]?.goal || 400;
         return {
           title: 'Workouts & Burn',
           unit: workoutSubMetric === 'calories' ? 'kcal' : 'min',
-          goalLabel: '400 kcal/day',
-          colorStart: '#FF453A',
-          colorEnd: '#FF9F0A',
+          goalLabel: workoutSubMetric === 'calories' ? `${workoutGoal} kcal/day` : '45 min/day',
+          colorStart: '#FF3366',
+          colorEnd: '#FF6B8B',
           series: workoutData.dailySeries.map((d) => ({
             ...d,
             value: workoutSubMetric === 'calories' ? d.value : d.durationMin || 0,
-            goal: workoutSubMetric === 'calories' ? 400 : 45,
+            goal: workoutSubMetric === 'calories' ? (d.goal || workoutGoal) : 45,
           })),
         };
+      }
       case 'nutrition':
         return {
           title: 'Nutrition Intake',
           unit: 'kcal',
-          goalLabel: '2,200 kcal/day',
+          goalLabel: `${nutritionData.targetCalories.toLocaleString()} kcal/day`,
           colorStart: '#30D158',
           colorEnd: '#34C759',
           series: nutritionData.dailySeries,
@@ -420,8 +511,8 @@ export const ProgressScreen: React.FC = () => {
         return {
           title: 'Water Hydration',
           unit: 'ml',
-          goalLabel: '2,500 ml/day',
-          colorStart: '#0A84FF',
+          goalLabel: `${waterData.dailyGoalMl.toLocaleString()} ml/day`,
+          colorStart: '#0FB6EB',
           colorEnd: '#64D2FF',
           series: waterData.dailySeries,
         };
@@ -443,14 +534,12 @@ export const ProgressScreen: React.FC = () => {
 
   const count = series.length;
   const stepX = chartWidth / count;
-  const barWidth = Math.max(selectedPeriod === '7d' ? 22 : selectedPeriod === '30d' ? 5.5 : 2, stepX * 0.55);
+  const barWidth = selectedPeriod === '7d' ? 18 : selectedPeriod === '30d' ? 6 : 2.5;
 
   const selectedPoint = selectedBarIndex !== null && series[selectedBarIndex] ? series[selectedBarIndex] : null;
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <DarkVeil speed={0.3} warpAmount={0.2} noiseIntensity={0.01} whiteMode={true} />
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -463,10 +552,15 @@ export const ProgressScreen: React.FC = () => {
           />
         }
       >
-        {/* Apple iOS Large Title Header */}
-        <View style={styles.header}>
+        {/* Header: Back Button & Title on the Same Row */}
+        <View style={styles.headerRow}>
+          <BackButton
+            style={styles.backButton}
+            color="#FF3366"
+            onPress={handleGoBack}
+            accessibilityLabel="Go back"
+          />
           <Text style={styles.headerTitle}>Progress</Text>
-          <Text style={styles.headerSubtitle}>Activity history, hydration & nutrition trends</Text>
         </View>
 
         {/* Primary Metric Filter Segmented Control */}
@@ -487,7 +581,7 @@ export const ProgressScreen: React.FC = () => {
               >
                 <Icon
                   size={16}
-                  color={isSelected ? '#000000' : 'rgba(255, 255, 255, 0.50)'}
+                  color={isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.50)'}
                   strokeWidth={2.2}
                   style={{ marginRight: 6 }}
                 />
@@ -499,7 +593,7 @@ export const ProgressScreen: React.FC = () => {
           })}
         </View>
 
-        {/* Period & Sub-metric Filter Controls with GlideSelect */}
+        {/* Period & Sub-metric Filter Controls */}
         <View style={styles.periodRow}>
           <View style={styles.glideSelectFilterRow}>
             <GlideSelect
@@ -535,12 +629,6 @@ export const ProgressScreen: React.FC = () => {
               />
             )}
           </View>
-
-          <View style={styles.filterHintBadge}>
-            <Text style={styles.filterHintText}>
-              {selectedPeriod.toUpperCase()}
-            </Text>
-          </View>
         </View>
 
         {error ? <ErrorCard message={error} onRetry={() => loadData(true)} /> : null}
@@ -555,37 +643,64 @@ export const ProgressScreen: React.FC = () => {
             {/* Apple Health Dynamic Interactive Graph Card */}
             <View style={styles.chartCard}>
               <View style={styles.chartCardHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.chartCardOverline}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <View style={styles.chartOverlineRow}>
+                    <Text style={styles.chartCardOverline} numberOfLines={1}>
+                      {selectedPoint
+                        ? new Date(selectedPoint.dateKey).toLocaleDateString(undefined, {
+                            weekday: 'short',
+                            month: 'short',
+                            day: 'numeric',
+                          }).toUpperCase()
+                        : `${activeConfig.title.toUpperCase()} • DAILY AVERAGE`}
+                    </Text>
+                    {selectedPoint && (
+                      <TouchableOpacity
+                        onPress={() => setSelectedBarIndex(null)}
+                        style={styles.clearSelectionBtn}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Clear selection"
+                      >
+                        <X size={12} color="#FFFFFF" strokeWidth={2.4} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <View style={styles.chartValueRow}>
+                    <Text style={styles.chartCardBigVal}>
+                      {selectedPoint
+                        ? selectedPoint.value.toLocaleString()
+                        : activeMetric === 'workout'
+                        ? workoutData.dailyAvgCalories.toLocaleString()
+                        : activeMetric === 'nutrition'
+                        ? nutritionData.dailyAvgCalories.toLocaleString()
+                        : (waterData.dailyAvgMl / 1000).toFixed(1)}
+                    </Text>
+                    <Text style={styles.chartCardUnit}>
+                      {selectedPoint
+                        ? activeConfig.unit
+                        : activeMetric === 'water'
+                        ? 'L/day'
+                        : `${activeConfig.unit}/day`}
+                    </Text>
+                  </View>
+
+                  <Text style={styles.chartCardSubtext} numberOfLines={1}>
                     {selectedPoint
-                      ? new Date(selectedPoint.dateKey).toLocaleDateString(undefined, {
-                          weekday: 'short',
-                          month: 'short',
-                          day: 'numeric',
-                        })
-                      : `${activeConfig.title.toUpperCase()} • DAILY TREND`}
-                  </Text>
-                  <Text style={styles.chartCardBigVal}>
-                    {selectedPoint
-                      ? `${selectedPoint.value.toLocaleString()} ${activeConfig.unit}`
-                      : activeMetric === 'workout'
-                      ? `${workoutData.dailyAvgCalories.toLocaleString()} ${activeConfig.unit}/day`
-                      : activeMetric === 'nutrition'
-                      ? `${nutritionData.dailyAvgCalories.toLocaleString()} ${activeConfig.unit}/day`
-                      : `${(waterData.dailyAvgMl / 1000).toFixed(1)} L/day`}
-                  </Text>
-                  <Text style={styles.chartCardSubtext}>
-                    {selectedPoint
-                      ? `${Math.round((selectedPoint.value / selectedPoint.goal) * 100)}% of daily target (${selectedPoint.goal.toLocaleString()} ${activeConfig.unit})`
-                      : `Target: ${activeConfig.goalLabel} • Tap any bar to inspect`}
+                      ? `${Math.round((selectedPoint.value / (selectedPoint.goal || 1)) * 100)}% of daily target (${selectedPoint.goal.toLocaleString()} ${activeConfig.unit})`
+                      : `Daily goal: ${activeConfig.goalLabel}`}
                   </Text>
                 </View>
 
-                {/* Status Indicator */}
-                <View style={[styles.statusBadge, { backgroundColor: 'rgba(255, 255, 255, 0.10)' }]}>
-                  <TrendingUp size={14} color="#FFFFFF" strokeWidth={2.2} style={{ marginRight: 4 }} />
-                  <Text style={styles.statusBadgeText}>
-                    {selectedPeriod.toUpperCase()}
+                {/* Target Capsule Pill Badge */}
+                <View style={styles.targetBadge}>
+                  <Target size={13} color={activeConfig.colorStart} strokeWidth={2.4} />
+                  <Text style={styles.targetBadgeText}>
+                    {activeMetric === 'workout'
+                      ? `${activeConfig.goalLabel}`
+                      : activeMetric === 'nutrition'
+                      ? `${nutritionData.targetCalories.toLocaleString()} kcal`
+                      : `${(waterData.dailyGoalMl / 1000).toFixed(1)} L`}
                   </Text>
                 </View>
               </View>
@@ -596,7 +711,7 @@ export const ProgressScreen: React.FC = () => {
                   <Defs>
                     <SvgLinearGradient id="barGradient" x1="0%" y1="0%" x2="0%" y2="100%">
                       <Stop offset="0%" stopColor={activeConfig.colorStart} stopOpacity={1} />
-                      <Stop offset="100%" stopColor={activeConfig.colorEnd} stopOpacity={0.8} />
+                      <Stop offset="100%" stopColor={activeConfig.colorEnd} stopOpacity={0.85} />
                     </SvgLinearGradient>
                   </Defs>
 
@@ -608,7 +723,7 @@ export const ProgressScreen: React.FC = () => {
                         y1={paddingTop + usableHeight - (maxGoal / maxVal) * usableHeight}
                         x2={chartWidth}
                         y2={paddingTop + usableHeight - (maxGoal / maxVal) * usableHeight}
-                        stroke="rgba(255, 255, 255, 0.20)"
+                        stroke="rgba(255, 255, 255, 0.16)"
                         strokeWidth={1}
                         strokeDasharray="4, 4"
                       />
@@ -617,7 +732,8 @@ export const ProgressScreen: React.FC = () => {
                         y={paddingTop + usableHeight - (maxGoal / maxVal) * usableHeight - 4}
                         fill="rgba(255, 255, 255, 0.35)"
                         fontSize="9"
-                        fontWeight="600"
+                        fontWeight="700"
+                        letterSpacing="0.5"
                         textAnchor="end"
                       >
                         TARGET
@@ -628,7 +744,7 @@ export const ProgressScreen: React.FC = () => {
                   {/* Chart Bars */}
                   {series.map((item, index) => {
                     const x = index * stepX + (stepX - barWidth) / 2;
-                    const barHeight = Math.max((item.value / maxVal) * usableHeight, 2);
+                    const barHeight = Math.max((item.value / maxVal) * usableHeight, barWidth);
                     const y = paddingTop + usableHeight - barHeight;
                     const isSelected = selectedBarIndex === index;
 
@@ -640,38 +756,51 @@ export const ProgressScreen: React.FC = () => {
 
                     return (
                       <React.Fragment key={item.dateKey}>
-                        {/* Background subtle column */}
+                        {/* Subtle background track capsule */}
                         <Rect
                           x={x}
                           y={paddingTop}
                           width={barWidth}
                           height={usableHeight}
-                          rx={Math.min(barWidth / 2, 4)}
-                          ry={Math.min(barWidth / 2, 4)}
-                          fill="rgba(255, 255, 255, 0.05)"
+                          rx={barWidth / 2}
+                          ry={barWidth / 2}
+                          fill="rgba(255, 255, 255, 0.03)"
                         />
 
-                        {/* Active Bar */}
-                        <Rect
-                          x={x}
-                          y={y}
-                          width={barWidth}
-                          height={barHeight}
-                          rx={Math.min(barWidth / 2, 4)}
-                          ry={Math.min(barWidth / 2, 4)}
-                          fill={item.value > 0 ? 'url(#barGradient)' : 'rgba(255, 255, 255, 0.12)'}
-                          opacity={isSelected || selectedBarIndex === null ? 1 : 0.4}
-                        />
+                        {/* Active Bar or Baseline Indicator */}
+                        {item.value > 0 ? (
+                          <Rect
+                            x={x}
+                            y={y}
+                            width={barWidth}
+                            height={barHeight}
+                            rx={barWidth / 2}
+                            ry={barWidth / 2}
+                            fill="url(#barGradient)"
+                            opacity={isSelected || selectedBarIndex === null ? 1 : 0.35}
+                          />
+                        ) : (
+                          <Rect
+                            x={x}
+                            y={paddingTop + usableHeight - 3.5}
+                            width={barWidth}
+                            height={3.5}
+                            rx={1.75}
+                            ry={1.75}
+                            fill="rgba(255, 255, 255, 0.12)"
+                            opacity={isSelected || selectedBarIndex === null ? 1 : 0.4}
+                          />
+                        )}
 
-                        {/* Selected Indicator Outline */}
+                        {/* Selected Indicator Ring */}
                         {isSelected && (
                           <Rect
-                            x={x - 1}
-                            y={y - 1}
-                            width={barWidth + 2}
-                            height={barHeight + 2}
-                            rx={Math.min(barWidth / 2, 4)}
-                            ry={Math.min(barWidth / 2, 4)}
+                            x={x - 1.5}
+                            y={(item.value > 0 ? y : paddingTop + usableHeight - 3.5) - 1.5}
+                            width={barWidth + 3}
+                            height={(item.value > 0 ? barHeight : 3.5) + 3}
+                            rx={(barWidth + 3) / 2}
+                            ry={(barWidth + 3) / 2}
                             fill="none"
                             stroke="#FFFFFF"
                             strokeWidth={1.5}
@@ -684,7 +813,7 @@ export const ProgressScreen: React.FC = () => {
                             x={x + barWidth / 2}
                             y={chartHeight - 6}
                             fill={isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.45)'}
-                            fontSize={selectedPeriod === '7d' ? '11' : '9'}
+                            fontSize={selectedPeriod === '7d' ? '12' : '9'}
                             fontWeight={isSelected ? '700' : '500'}
                             textAnchor="middle"
                           >
@@ -707,7 +836,7 @@ export const ProgressScreen: React.FC = () => {
                           try {
                             Haptics.selectionAsync();
                           } catch {}
-                          setSelectedBarIndex(index);
+                          setSelectedBarIndex(index === selectedBarIndex ? null : index);
                         }}
                         activeOpacity={0.7}
                         hitSlop={{ top: 10, bottom: 10, left: 2, right: 2 }}
@@ -720,51 +849,64 @@ export const ProgressScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* Apple Inset Summary Cards (3-Tile Row) */}
-            <View style={styles.summaryRow}>
-              {/* Tile 1: Total */}
-              <View style={styles.summaryTile}>
-                <Text style={styles.summaryTileLabel}>TOTAL</Text>
-                <Text style={styles.summaryTileVal}>
+            {/* Primary Metrics: 2-Card Balanced Grid */}
+            <View style={styles.metricsTwoColRow}>
+              {/* Card 1: Total Volume */}
+              <View style={styles.metricBigCard}>
+                <View style={styles.metricCardHeader}>
+                  <View style={[styles.metricIconWrap, { backgroundColor: `${activeConfig.colorStart}1A` }]}>
+                    {activeMetric === 'workout' ? (
+                      <Flame size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
+                    ) : activeMetric === 'nutrition' ? (
+                      <Salad size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
+                    ) : (
+                      <Droplets size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
+                    )}
+                  </View>
+                  <Text style={styles.metricCardTitle}>
+                    {activeMetric === 'workout'
+                      ? 'TOTAL BURN'
+                      : activeMetric === 'nutrition'
+                      ? 'TOTAL INTAKE'
+                      : 'TOTAL WATER'}
+                  </Text>
+                </View>
+
+                <Text style={styles.metricCardValue}>
                   {activeMetric === 'workout'
                     ? `${workoutData.totalCalories.toLocaleString()} kcal`
                     : activeMetric === 'nutrition'
-                    ? `${workoutData.totalCount > 0 ? (nutritionData.totalCalories / 1000).toFixed(1) + 'k' : nutritionData.totalCalories} kcal`
+                    ? `${nutritionData.totalCalories >= 1000 ? (nutritionData.totalCalories / 1000).toFixed(1) + 'k' : nutritionData.totalCalories} kcal`
                     : `${(waterData.totalMl / 1000).toFixed(1)} L`}
                 </Text>
-                <Text style={styles.summaryTileSub}>
+
+                <Text style={styles.metricCardSubtitle}>
                   {activeMetric === 'workout'
-                    ? `${workoutData.totalCount} sessions`
+                    ? `${workoutData.totalCount} completed sessions`
                     : activeMetric === 'nutrition'
                     ? `${nutritionData.recentLogs.length} logged meals`
-                    : `${waterData.recentLogs.length} water logs`}
+                    : `${waterData.recentLogs.length} hydration logs`}
                 </Text>
               </View>
 
-              {/* Tile 2: Daily Average */}
-              <View style={styles.summaryTile}>
-                <Text style={styles.summaryTileLabel}>DAILY AVG</Text>
-                <Text style={styles.summaryTileVal}>
-                  {activeMetric === 'workout'
-                    ? `${workoutData.dailyAvgCalories} kcal`
-                    : activeMetric === 'nutrition'
-                    ? `${nutritionData.dailyAvgCalories} kcal`
-                    : `${waterData.dailyAvgMl} ml`}
-                </Text>
-                <Text style={styles.summaryTileSub}>Per day in {selectedPeriod.toUpperCase()}</Text>
-              </View>
+              {/* Card 2: Goal Consistency */}
+              <View style={styles.metricBigCard}>
+                <View style={styles.metricCardHeader}>
+                  <View style={[styles.metricIconWrap, { backgroundColor: 'rgba(48, 209, 88, 0.14)' }]}>
+                    <CheckCircle2 size={15} color="#30D158" strokeWidth={2.4} />
+                  </View>
+                  <Text style={styles.metricCardTitle}>GOAL HIT</Text>
+                </View>
 
-              {/* Tile 3: Goal Adherence */}
-              <View style={styles.summaryTile}>
-                <Text style={styles.summaryTileLabel}>GOAL MET</Text>
-                <Text style={styles.summaryTileVal}>
+                <Text style={styles.metricCardValue}>
                   {activeMetric === 'workout'
-                    ? `${workoutData.goalMetDays} days`
+                    ? `${workoutData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`
                     : activeMetric === 'nutrition'
-                    ? `${nutritionData.goalMetDays} days`
-                    : `${waterData.goalMetDays} days`}
+                    ? `${nutritionData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`
+                    : `${waterData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`}
                 </Text>
-                <Text style={styles.summaryTileSub}>
+
+                <Text style={styles.metricCardSubtitle}>
                   {Math.round(
                     ((activeMetric === 'workout'
                       ? workoutData.goalMetDays
@@ -773,10 +915,32 @@ export const ProgressScreen: React.FC = () => {
                       : waterData.goalMetDays) /
                       (selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90)) *
                       100
-                  )}
-                  % of period
+                  )}% adherence rate
                 </Text>
               </View>
+            </View>
+
+            {/* Apple Trend Insights Card */}
+            <View style={styles.trendInsightCard}>
+              <View style={styles.trendInsightHeader}>
+                <View style={styles.trendInsightIconWrap}>
+                  <Sparkles size={15} color="#A28BEA" strokeWidth={2.4} />
+                </View>
+                <Text style={styles.trendInsightTitle}>Activity Insights</Text>
+              </View>
+              <Text style={styles.trendInsightBody}>
+                {activeMetric === 'workout'
+                  ? workoutData.totalCalories > 0
+                    ? `You burned an average of ${workoutData.dailyAvgCalories.toLocaleString()} kcal/day across ${workoutData.totalCount} sessions in this period.`
+                    : 'No workouts recorded yet for this period. Log your first workout to start tracking your daily activity trend and goal consistency.'
+                  : activeMetric === 'nutrition'
+                  ? nutritionData.totalCalories > 0
+                    ? `Daily average intake is ${nutritionData.dailyAvgCalories.toLocaleString()} kcal. Total macronutrients: ${nutritionData.totalProtein}g protein, ${nutritionData.totalCarbs}g carbs, and ${nutritionData.totalFat}g fats.`
+                    : 'No meals logged yet today. Use the Quick Add camera or barcode scanner to begin tracking nutrition.'
+                  : waterData.totalMl > 0
+                  ? `Daily hydration average is ${(waterData.dailyAvgMl / 1000).toFixed(1)} L (${Math.round((waterData.dailyAvgMl / (waterData.dailyGoalMl || 1)) * 100)}% of daily target).`
+                  : 'Track your daily water intake with the 1-tap quick add buttons to build a healthy hydration streak.'}
+              </Text>
             </View>
           </>
         )}
@@ -788,8 +952,7 @@ export const ProgressScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#09090C',
-    position: 'relative',
+    backgroundColor: colors.background,
     overflow: 'hidden',
   },
   scrollContent: {
@@ -797,22 +960,29 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 110,
   },
-  header: {
-    paddingTop: 8,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 4,
     paddingBottom: 14,
   },
+  backButton: {
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   headerTitle: {
-    fontFamily: typography.fonts.headingBold,
     fontSize: 28,
     fontWeight: '700',
+    letterSpacing: -0.2,
     color: '#FFFFFF',
-    letterSpacing: 0.36,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.55)',
-    marginTop: 2,
-    letterSpacing: -0.1,
+    fontFamily: APPLE_FONT_FAMILY,
   },
 
   // Primary Metric Segmented Control
@@ -834,12 +1004,12 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   metricSegmentPillActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000000',
+    backgroundColor: '#FF3366',
+    shadowColor: '#FF3366',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 2,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 3,
   },
   metricSegmentText: {
     fontSize: 13,
@@ -848,7 +1018,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.60)',
   },
   metricSegmentTextActive: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
 
@@ -856,7 +1026,7 @@ const styles = StyleSheet.create({
   periodRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     marginBottom: 14,
     zIndex: 10,
   },
@@ -865,30 +1035,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  filterHintBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  filterHintText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.45)',
-    letterSpacing: 0.5,
-  },
 
   // Apple Health Interactive Graph Card
   chartCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    padding: 16,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    padding: 18,
     marginBottom: 14,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.20,
+    shadowOpacity: 0.18,
     shadowRadius: 12,
     elevation: 3,
     ...(Platform.OS === 'web' ? {
@@ -900,82 +1058,163 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 14,
+    marginBottom: 16,
+  },
+  chartOverlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   chartCardOverline: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.45)',
+    color: 'rgba(255, 255, 255, 0.50)',
     letterSpacing: 0.6,
+  },
+  clearSelectionBtn: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chartValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 4,
+    marginBottom: 4,
   },
   chartCardBigVal: {
     fontFamily: typography.fonts.headingBold,
-    fontSize: 24,
-    fontWeight: '700',
+    fontSize: 32,
+    fontWeight: '800',
     color: '#FFFFFF',
-    marginTop: 2,
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
+  },
+  chartCardUnit: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.60)',
+    fontFamily: typography.fonts.body,
   },
   chartCardSubtext: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: 'rgba(255, 255, 255, 0.55)',
-    marginTop: 2,
+    fontFamily: typography.fonts.body,
   },
-  statusBadge: {
+  targetBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    gap: 5,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
-  statusBadgeText: {
-    fontSize: 10,
+  targetBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 0.4,
+    fontFamily: typography.fonts.headingBold,
+    letterSpacing: 0.2,
   },
   svgContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    marginTop: 4,
+    marginTop: 6,
   },
 
-  // Summary Row (3 Tiles)
-  summaryRow: {
+  // Primary Metrics: 2-Card Balanced Grid
+  metricsTwoColRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
+    gap: 12,
+    marginBottom: 12,
   },
-  summaryTile: {
+  metricBigCard: {
     flex: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    padding: 12,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    padding: 14,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 6,
     elevation: 2,
   },
-  summaryTileLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.45)',
-    letterSpacing: 0.5,
+  metricCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
-  summaryTileVal: {
+  metricIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  metricCardTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.60)',
+    letterSpacing: 0.6,
+  },
+  metricCardValue: {
     fontFamily: typography.fonts.headingBold,
-    fontSize: 15,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    marginBottom: 4,
+  },
+  metricCardSubtitle: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.45)',
+    fontWeight: '500',
+  },
+
+  // Apple Trend Insights Card
+  trendInsightCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    padding: 16,
+    marginBottom: 16,
+  },
+  trendInsightHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  trendInsightIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(162, 139, 234, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trendInsightTitle: {
+    fontSize: 13,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginTop: 4,
+    fontFamily: typography.fonts.headingBold,
+    letterSpacing: 0.2,
   },
-  summaryTileSub: {
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.45)',
-    marginTop: 2,
+  trendInsightBody: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontFamily: typography.fonts.body,
   },
 });

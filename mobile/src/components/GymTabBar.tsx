@@ -9,10 +9,8 @@ import { useSyncStore } from '../store/syncStore';
 import { QuickActionsSheet } from './QuickActionsSheet';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 const TAB_ICONS: Record<string, React.FC<{ color: string; size: number }>> = {
   DashboardTab: ({ color, size }) => <Home color={color} size={size} />,
@@ -35,7 +33,6 @@ interface TabItemProps {
   label: string;
   IconComponent?: React.FC<{ color: string; size: number }>;
   onPress: () => void;
-  onLayout: (e: any) => void;
   hasAmberWarning: boolean;
   rejectedCount: number;
 }
@@ -47,7 +44,6 @@ const TabItem: React.FC<TabItemProps> = ({
   label,
   IconComponent,
   onPress,
-  onLayout,
   hasAmberWarning,
   rejectedCount,
 }) => {
@@ -92,10 +88,11 @@ const TabItem: React.FC<TabItemProps> = ({
     }).start();
   };
 
+  const tabActiveColor = route.name === 'ProgressTab' ? '#FF3366' : colors.primary;
+
   return (
     <Animated.View
       style={[styles.tabButtonWrapper, { transform: [{ scale: pressScale }] }]}
-      onLayout={onLayout}
     >
       <TouchableOpacity
         accessibilityRole="button"
@@ -108,10 +105,11 @@ const TabItem: React.FC<TabItemProps> = ({
         style={styles.tabButton}
         activeOpacity={1}
       >
+
         <Animated.View style={[styles.iconWrapper, { transform: [{ scale: iconScale }] }]}>
           {IconComponent ? (
             <IconComponent
-              color={isFocused ? colors.textInverse : colors.textSecondary}
+              color={isFocused ? tabActiveColor : colors.textSecondary}
               size={22}
             />
           ) : null}
@@ -129,7 +127,10 @@ const TabItem: React.FC<TabItemProps> = ({
         <Text
           style={[
             styles.tabLabel,
-            { color: isFocused ? colors.textInverse : colors.textMuted },
+            {
+              color: isFocused ? tabActiveColor : colors.textSecondary,
+              fontWeight: isFocused ? '700' : '500',
+            },
           ]}
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -146,13 +147,6 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
   const insets = useSafeAreaInsets();
   const { hasAmberWarning, rejectedCount, activeBanner, dismissBanner } = useSyncStore();
   const [actionsSheetVisible, setActionsSheetVisible] = useState(false);
-
-  // Layout measurement & Apple spring sliding pill indicator
-  const [tabLayouts, setTabLayouts] = useState<Record<number, { x: number; width: number }>>({});
-  const hasMeasuredFirst = useRef(false);
-  const indicatorX = useRef(new Animated.Value(0)).current;
-  const indicatorWidth = useRef(new Animated.Value(0)).current;
-  const indicatorOpacity = useRef(new Animated.Value(0)).current;
 
   // Center button spring rotation & press scale
   const centerScale = useRef(new Animated.Value(1)).current;
@@ -171,51 +165,6 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
     inputRange: [0, 1],
     outputRange: ['0deg', '45deg'],
   });
-
-  // Apple Spring glide animation across tabs
-  useEffect(() => {
-    const currentLayout = tabLayouts[state.index];
-    if (!currentLayout) return;
-
-    if (!hasMeasuredFirst.current) {
-      indicatorX.setValue(currentLayout.x);
-      indicatorWidth.setValue(currentLayout.width);
-      indicatorOpacity.setValue(1);
-      hasMeasuredFirst.current = true;
-    } else {
-      Animated.parallel([
-        Animated.spring(indicatorX, {
-          toValue: currentLayout.x,
-          damping: 25,
-          stiffness: 280,
-          mass: 0.75,
-          useNativeDriver: false,
-        }),
-        Animated.spring(indicatorWidth, {
-          toValue: currentLayout.width,
-          damping: 25,
-          stiffness: 280,
-          mass: 0.75,
-          useNativeDriver: false,
-        }),
-        Animated.timing(indicatorOpacity, {
-          toValue: 1,
-          duration: 150,
-          useNativeDriver: false,
-        }),
-      ]).start();
-    }
-  }, [state.index, tabLayouts]);
-
-  const handleTabLayout = (index: number, e: any) => {
-    const { x, width } = e.nativeEvent.layout;
-    setTabLayouts((prev) => {
-      if (prev[index]?.x === x && prev[index]?.width === width) {
-        return prev;
-      }
-      return { ...prev, [index]: { x, width } };
-    });
-  };
 
   return (
     <View style={[styles.outerContainer, { bottom: Math.max(insets.bottom, 16) }]}>
@@ -239,20 +188,8 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
         </View>
       ) : null}
 
-      {/* Floating Tab Bar with Smooth Spring Sliding Pill */}
+      {/* Floating Tab Bar */}
       <View style={styles.tabBar}>
-        {/* Apple HIG Fluid Sliding Indicator */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.slidingIndicator,
-            {
-              left: indicatorX,
-              width: indicatorWidth,
-              opacity: indicatorOpacity,
-            },
-          ]}
-        />
 
         {state.routes.map((route, index) => {
           const isFocused = state.index === index;
@@ -286,7 +223,6 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
               label={label}
               IconComponent={IconComponent}
               onPress={onPress}
-              onLayout={(e) => handleTabLayout(index, e)}
               hasAmberWarning={hasAmberWarning}
               rejectedCount={rejectedCount}
             />
@@ -339,7 +275,7 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
                       },
                     ]}
                   >
-                    <Plus color="#000000" size={28} strokeWidth={2.4} />
+                    <Plus color="#FFFFFF" size={28} strokeWidth={2.6} />
                   </Animated.View>
                 </TouchableOpacity>
               </React.Fragment>
@@ -420,19 +356,6 @@ const styles = StyleSheet.create({
       WebkitBackdropFilter: 'blur(25px) saturate(180%)',
     } as any : {}),
   },
-  slidingIndicator: {
-    position: 'absolute',
-    top: 7,
-    bottom: 7,
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.lg,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 4,
-    zIndex: 0,
-  },
   tabButtonWrapper: {
     flex: 1,
     zIndex: 1,
@@ -444,6 +367,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 2,
     borderRadius: borderRadius.lg,
+    position: 'relative',
   },
   iconWrapper: {
     position: 'relative',
@@ -479,14 +403,14 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#A28BEA',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 6,
   },
 });
 

@@ -1,11 +1,14 @@
 import React, { useState, useRef } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  ScrollView, ActivityIndicator, Alert, TextInput,
+  View, Text, StyleSheet, TouchableOpacity,
+  ScrollView, ActivityIndicator, Alert, TextInput, Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, CameraRef, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from '@react-navigation/native';
-import { ArrowLeft, Camera, AlertCircle, CheckCircle, Edit2 } from '../components/icons';
+import { Camera, AlertCircle, CheckCircle, Edit2 } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
 import * as Crypto from 'expo-crypto';
@@ -94,11 +97,16 @@ export const AiFoodScannerScreen: React.FC = () => {
     if (!cameraRef.current) return;
     setPhase('analyzing');
     try {
-      // MOCK — PENDING REAL VISION MODEL
-      // In production: capture photo, send base64 to real endpoint.
-      // const photo = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.7 });
-      // const analysisResult = await realVisionAPI(photo.base64);
-      const analysisResult = await mockAnalyzeImage();
+      let base64Image: string | undefined;
+      if (Platform.OS !== 'web' && typeof cameraRef.current.takePictureAsync === 'function') {
+        try {
+          const photo = await cameraRef.current.takePictureAsync({ base64: true, quality: 0.5 });
+          base64Image = photo?.base64;
+        } catch {
+          // Proceed with fallback simulation if camera snapshot fails
+        }
+      }
+      const analysisResult = await mockAnalyzeImage(base64Image);
       setResult(analysisResult);
       setEditName(analysisResult.food_name);
       setEditCal(String(analysisResult.calories));
@@ -112,6 +120,30 @@ export const AiFoodScannerScreen: React.FC = () => {
       Alert.alert('Analysis Failed', 'Could not analyze the photo. Please try again.', [
         { text: 'OK', onPress: () => setPhase('camera') },
       ]);
+    }
+  };
+
+  const handlePickFromGallery = async () => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.7,
+        base64: true,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      setPhase('analyzing');
+      const analysisResult = await mockAnalyzeImage(picked.assets[0].base64 || undefined);
+      setResult(analysisResult);
+      setEditName(analysisResult.food_name);
+      setEditCal(String(analysisResult.calories));
+      setEditProt(String(analysisResult.protein_g));
+      setEditCarb(String(analysisResult.carbs_g));
+      setEditFat(String(analysisResult.fat_g));
+      setEditServ(analysisResult.serving_size);
+      setPhase('result');
+    } catch {
+      setPhase('camera');
     }
   };
 
@@ -148,7 +180,7 @@ export const AiFoodScannerScreen: React.FC = () => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()}><ArrowLeft color={colors.text} size={24} /></TouchableOpacity>
+          <BackButton onPress={() => navigation.goBack()} accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>AI Food Scanner</Text>
           <View style={{ width: 24 }} />
         </View>
@@ -158,6 +190,9 @@ export const AiFoodScannerScreen: React.FC = () => {
           <Text style={styles.permBody}>GymFlow needs camera access to photograph food for analysis.</Text>
           <TouchableOpacity style={styles.primaryBtn} onPress={requestPermission}>
             <Text style={styles.primaryBtnText}>Grant Permission</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.outlineBtn} onPress={handlePickFromGallery}>
+            <Text style={styles.outlineBtnText}>Choose Photo from Gallery</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -188,9 +223,7 @@ export const AiFoodScannerScreen: React.FC = () => {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => { setPhase('camera'); setResult(null); }}>
-            <ArrowLeft color={colors.text} size={24} />
-          </TouchableOpacity>
+          <BackButton onPress={() => { setPhase('camera'); setResult(null); }} accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Review & Confirm</Text>
           <TouchableOpacity onPress={() => setEditing(!editing)}>
             <Edit2 color={colors.text} size={20} />
@@ -273,7 +306,7 @@ export const AiFoodScannerScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}><ArrowLeft color={colors.text} size={24} /></TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} accessibilityLabel="Go back" />
         <Text style={styles.headerTitle}>AI Food Scanner</Text>
         <View style={{ width: 24 }} />
       </View>

@@ -6,6 +6,8 @@ import { colors, borderRadius } from '../theme';
 
 interface WorkoutIllustrationProps {
   slug?: string;
+  title?: string;
+  category?: string;
   frameIndex?: 1 | 2 | 3;
   size?: number;
   interactive?: boolean;
@@ -23,6 +25,8 @@ interface WorkoutIllustrationProps {
  */
 export const WorkoutIllustration: React.FC<WorkoutIllustrationProps> = ({
   slug,
+  title,
+  category,
   frameIndex = 1,
   size = 140,
   interactive = false,
@@ -41,20 +45,20 @@ export const WorkoutIllustration: React.FC<WorkoutIllustrationProps> = ({
   }
 
   useEffect(() => {
-    if (!autoPlay || !slug) return;
+    if (!autoPlay) return;
     const interval = setInterval(() => {
       setCurrentFrame((prev) => (prev === 3 ? 1 : ((prev + 1) as 1 | 2 | 3)));
     }, loopIntervalMs);
 
     return () => clearInterval(interval);
-  }, [autoPlay, slug, loopIntervalMs]);
+  }, [autoPlay, loopIntervalMs]);
 
   const handlePress = () => {
     if (!interactive) return;
     setCurrentFrame((prev) => (prev === 3 ? 1 : ((prev + 1) as 1 | 2 | 3)));
   };
 
-  const assetSource = slug ? getLocalWorkoutFrame(slug, currentFrame) : null;
+  const assetSource = getLocalWorkoutFrame(slug, currentFrame, title, category);
 
   const flatContainerStyle = StyleSheet.flatten(containerStyle);
   const resolvedBg = (flatContainerStyle?.backgroundColor as string) || backgroundColor;

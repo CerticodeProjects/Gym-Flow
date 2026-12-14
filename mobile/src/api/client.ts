@@ -1,38 +1,94 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { useDevMockStore } from '../store/devMockStore';
 
-/**
- * Resolve the API base URL:
- * 1. Use `extra.apiBaseUrl` from app.json / app.config.js if available
- * 2. Fall back to the production placeholder (will be intercepted by MSW in dev)
- */
-import { Platform } from 'react-native';
+const AUTH_TOKEN_KEY = 'gymflow_auth_token';
+const CUSTOM_API_URL_KEY = 'gymflow_api_base_url';
 
-const resolveBaseUrl = (): string => {
+/**
+ * Resolves the API base URL safely across:
+ * - Web localhost (`http://127.0.0.1:8000`)
+ * - Android Studio Emulator (`http://10.0.2.2:8000`)
+ * - Physical Android / iOS APK (`EXPO_PUBLIC_API_URL` or `app.json` `extra.apiBaseUrl`)
+ */
+const resolveDefaultBaseUrl = (): string => {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const hostname = window.location.hostname;
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return `http://${hostname}:8000`;
+      return 'http://127.0.0.1:8000';
     }
+    return `${window.location.protocol}//${hostname}:8000`;
   }
-  if (Platform.OS === 'android') {
+
+  const configured =
+    process.env.EXPO_PUBLIC_API_URL ||
+    Constants.expoConfig?.extra?.apiBaseUrl;
+
+  // Android Emulator maps host loopback to 10.0.2.2 when running on a virtual device
+  if (Platform.OS === 'android' && Constants.isDevice === false) {
     return 'http://10.0.2.2:8000';
   }
-  return Constants.expoConfig?.extra?.apiBaseUrl ?? 'http://127.0.0.1:8000';
+
+  return configured || (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000');
 };
 
-const BASE_URL = resolveBaseUrl();
-const AUTH_TOKEN_KEY = 'gymflow_auth_token';
+let activeBaseUrl: string = resolveDefaultBaseUrl();
+
+export function getApiBaseUrl(): string {
+  return activeBaseUrl;
+}
+
+export async function setApiBaseUrl(url: string | null): Promise<string> {
+  const normalized = url?.trim().replace(/\/+$/, '') || '';
+  if (normalized) {
+    activeBaseUrl = normalized;
+    apiClient.defaults.baseURL = normalized;
+    try {
+      if (Platform.OS !== 'web') {
+        await SecureStore.setItemAsync(CUSTOM_API_URL_KEY, normalized);
+      } else if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(CUSTOM_API_URL_KEY, normalized);
+      }
+    } catch {}
+  } else {
+    activeBaseUrl = resolveDefaultBaseUrl();
+    apiClient.defaults.baseURL = activeBaseUrl;
+    try {
+      if (Platform.OS !== 'web') {
+        await SecureStore.deleteItemAsync(CUSTOM_API_URL_KEY);
+      } else if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(CUSTOM_API_URL_KEY);
+      }
+    } catch {}
+  }
+  return activeBaseUrl;
+}
+
+export async function hydrateApiBaseUrl(): Promise<string> {
+  try {
+    let saved: string | null = null;
+    if (Platform.OS !== 'web') {
+      saved = await SecureStore.getItemAsync(CUSTOM_API_URL_KEY);
+    } else if (typeof localStorage !== 'undefined') {
+      saved = localStorage.getItem(CUSTOM_API_URL_KEY);
+    }
+    if (saved && /^https?:\/\//i.test(saved)) {
+      activeBaseUrl = saved.replace(/\/+$/, '');
+      apiClient.defaults.baseURL = activeBaseUrl;
+    }
+  } catch {}
+  return activeBaseUrl;
+}
 
 /**
  * Centrally configured Axios client pinned to standard Fetch API adapter (Requirement R7).
  */
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: BASE_URL,
+  baseURL: activeBaseUrl,
   adapter: 'fetch',
-  timeout: 10000,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -56,12 +112,15 @@ apiClient.interceptors.request.use(
     try {
       let secureToken: string | null = null;
       try {
-        secureToken = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
-      } catch (err) {
-        console.warn('[DEBUG SecureStore read error]', err);
+        if (Platform.OS !== 'web') {
+          secureToken = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
+        } else if (typeof localStorage !== 'undefined') {
+          secureToken = localStorage.getItem(AUTH_TOKEN_KEY);
+        }
+      } catch {
+        // Safe ignore
       }
       const token = inMemoryToken ?? secureToken;
-      console.log('[DEBUG client interceptor] inMemoryToken:', inMemoryToken, 'secureToken:', secureToken, 'for URL:', config.url);
       if (token) {
         if (typeof (config.headers as any).set === 'function') {
           (config.headers as any).set('Authorization', `Bearer ${token}`);
@@ -70,10 +129,12 @@ apiClient.interceptors.request.use(
         }
       }
     } catch (e) {
-      console.warn('[DEBUG client interceptor top-level err]', e);
+      if (__DEV__) {
+        console.warn('[ApiClient] token lookup failed:', e);
+      }
     }
 
-    // In DEV environment, check DevMockStore for error simulation and latency overrides
+    // Check DevMockStore for error simulation and latency overrides
     try {
       const devState = useDevMockStore.getState();
       if (devState.forcedError && devState.forcedError !== 'none') {

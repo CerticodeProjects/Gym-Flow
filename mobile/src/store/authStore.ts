@@ -6,12 +6,17 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { setAuthToken } from '../api/client';
+import { useWorkoutHistoryStore } from './workoutHistoryStore';
+import { getDatabase } from '../db/connection';
 import type { User } from '../types';
 
 export const SECURE_STORE_TOKEN_KEY = 'gymflow_auth_token';
 export const SECURE_STORE_USER_ID_KEY = 'gymflow_user_id';
 export const SECURE_STORE_PROFILE_COMPLETED_KEY = 'gymflow_profile_completed_';
 export const SECURE_STORE_FITNESS_GOAL_KEY = 'gymflow_fitness_goal_';
+export const SECURE_STORE_USER_PHOTO_KEY = 'gymflow_user_photo_';
+export const SECURE_STORE_USER_NAME_KEY = 'gymflow_user_name_';
+export const SECURE_STORE_USER_EMAIL_KEY = 'gymflow_user_email_';
 
 interface AuthState {
   token: string | null;
@@ -38,6 +43,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await SecureStore.setItemAsync(SECURE_STORE_TOKEN_KEY, token);
       await SecureStore.setItemAsync(SECURE_STORE_USER_ID_KEY, String(user.id));
+      if (user.photo_url) {
+        await SecureStore.setItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${user.id}`, user.photo_url);
+      }
+      if (user.name) {
+        await SecureStore.setItemAsync(`${SECURE_STORE_USER_NAME_KEY}${user.id}`, user.name);
+      }
+      if (user.email) {
+        await SecureStore.setItemAsync(`${SECURE_STORE_USER_EMAIL_KEY}${user.id}`, user.email);
+      }
     } catch {
       // In non-supported environments, ignore
     }
@@ -49,6 +63,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (stored === 'true') {
           isCompleted = true;
         }
+      } catch {
+        // Ignore
+      }
+    } else if (isCompleted) {
+      try {
+        await SecureStore.setItemAsync(`${SECURE_STORE_PROFILE_COMPLETED_KEY}${user.id}`, 'true');
       } catch {
         // Ignore
       }
@@ -77,6 +97,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ...(isCompleted !== undefined ? { is_profile_completed: isCompleted } : {}),
       ...(fitnessGoal !== undefined ? { fitness_goal: fitnessGoal } : {}),
     };
+
+    const prevUserId = get().user?.id;
+    if (prevUserId && prevUserId !== user.id) {
+      try {
+        useWorkoutHistoryStore.getState().clearHistory();
+      } catch {}
+    }
+
+    if (!resolvedUser.is_profile_completed || (prevUserId && prevUserId !== user.id)) {
+      try {
+        const db = await getDatabase();
+        await db.runAsync(
+          `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL WHERE id = 'default'`
+        );
+      } catch {}
+    }
 
     setAuthToken(token);
     set({
@@ -112,6 +148,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Ignore
       }
     }
+    if (partialUser.photo_url) {
+      try {
+        await SecureStore.setItemAsync(
+          `${SECURE_STORE_USER_PHOTO_KEY}${currentUser.id}`,
+          partialUser.photo_url
+        );
+      } catch {
+        // Ignore
+      }
+    }
+    if (partialUser.name) {
+      try {
+        await SecureStore.setItemAsync(
+          `${SECURE_STORE_USER_NAME_KEY}${currentUser.id}`,
+          partialUser.name
+        );
+      } catch {
+        // Ignore
+      }
+    }
     set({ user: updatedUser });
   },
 
@@ -120,12 +176,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    const currentId = get().user?.id;
     try {
       await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
       await SecureStore.deleteItemAsync(SECURE_STORE_USER_ID_KEY);
+      if (currentId) {
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_NAME_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_EMAIL_KEY}${currentId}`);
+      }
     } catch {
       // Ignore
     }
+    try {
+      useWorkoutHistoryStore.getState().clearHistory();
+    } catch {}
+    try {
+      const db = await getDatabase();
+      await db.runAsync(
+        `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL WHERE id = 'default'`
+      );
+    } catch {}
     setAuthToken(null);
     set({
       token: null,
@@ -144,6 +215,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         setAuthToken(token);
         let isCompleted = false;
         let fitnessGoal: string | undefined = undefined;
+        let storedPhoto: string | null = null;
+        let storedName: string | null = null;
+        let storedEmail: string | null = null;
+
         if (userId) {
           try {
             const stored = await SecureStore.getItemAsync(`${SECURE_STORE_PROFILE_COMPLETED_KEY}${userId}`);
@@ -157,19 +232,51 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           } catch {
             // Ignore
           }
+          try {
+            storedPhoto = await SecureStore.getItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${userId}`);
+            storedName = await SecureStore.getItemAsync(`${SECURE_STORE_USER_NAME_KEY}${userId}`);
+            storedEmail = await SecureStore.getItemAsync(`${SECURE_STORE_USER_EMAIL_KEY}${userId}`);
+          } catch {
+            // Ignore
+          }
         }
+
+        const currentUser = get().user;
+        const initialUser: User = currentUser || (userId ? {
+          id: Number(userId),
+          name: storedName || 'Member',
+          email: storedEmail || undefined,
+          role: 'member',
+          photo_url: storedPhoto || undefined,
+          is_profile_completed: isCompleted,
+          ...(fitnessGoal ? { fitness_goal: fitnessGoal } : {}),
+        } : null as any);
+
         set({
           token,
-          user: get().user || (userId ? {
-            id: Number(userId),
-            name: 'Member',
-            role: 'member',
-            is_profile_completed: isCompleted,
-            ...(fitnessGoal ? { fitness_goal: fitnessGoal } : {}),
-          } : null),
+          user: initialUser,
           isAuthenticated: true,
           isLoading: false,
         });
+
+        // Background sync to fetch fresh profile & Google photo from backend
+        try {
+          const { apiClient } = await import('../api/client');
+          apiClient.get('/api/v1/member/profile').then((res) => {
+            if (res.data) {
+              get().updateUser({
+                name: res.data.name,
+                email: res.data.email,
+                photo_url: res.data.photo_url,
+                gender: res.data.gender,
+                birthdate: res.data.birthdate,
+                weight_kg: res.data.weight_kg,
+                height_cm: res.data.height_cm,
+                is_profile_completed: res.data.is_profile_completed,
+              });
+            }
+          }).catch(() => {});
+        } catch {}
         return;
       }
     } catch {

@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Sparkles, Dumbbell, Clock, Flame, ChevronRight } from '../icons';
+import { Dumbbell, Clock, Flame, ChevronRight } from '../icons';
 
 interface GeneratedWorkoutModalProps {
   workout: any | null;
   onViewWorkouts: () => void;
-  onStartWorkout: (routineId: string) => void;
+  onStartWorkout?: (routineId: string) => void;
   onDismiss: () => void;
 }
 
@@ -30,7 +30,7 @@ export const GeneratedWorkoutModal: React.FC<GeneratedWorkoutModalProps> = ({
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {}
-    onStartWorkout(workout.id);
+    onStartWorkout?.(workout.id);
   };
 
   const handleDismiss = () => {
@@ -49,16 +49,6 @@ export const GeneratedWorkoutModal: React.FC<GeneratedWorkoutModalProps> = ({
     >
       <View style={styles.modalBackdrop}>
         <View style={styles.generatedWorkoutModalCard}>
-          {/* Header Badge */}
-          <View style={styles.generatedModalHeaderBadge}>
-            <Sparkles size={13} color="#007AFF" strokeWidth={2.2} />
-            <Text style={styles.generatedModalHeaderBadgeText}>PERSONALIZED WORKOUT GENERATED</Text>
-          </View>
-
-          {/* Icon */}
-          <View style={styles.generatedWorkoutIconWrapper}>
-            <Dumbbell size={26} color="#007AFF" strokeWidth={2.2} />
-          </View>
 
           <Text style={styles.generatedModalTitle}>
             {workout?.title || 'Your Personalized Routine'}
@@ -118,21 +108,8 @@ export const GeneratedWorkoutModal: React.FC<GeneratedWorkoutModalProps> = ({
             accessibilityLabel="View my workouts"
           >
             <Text style={styles.generatedProceedBtnText}>View My Workouts</Text>
-            <ChevronRight size={18} color="#FFFFFF" strokeWidth={2.4} style={{ marginLeft: 4 }} />
+            <ChevronRight size={18} color="#000000" strokeWidth={2.4} style={{ marginLeft: 4 }} />
           </TouchableOpacity>
-
-          {/* Direct Start Routine Option */}
-          {workout?.id && (
-            <TouchableOpacity
-              style={styles.generatedStartDirectBtn}
-              onPress={handleStartWorkout}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Start workout routine directly"
-            >
-              <Text style={styles.generatedStartDirectBtnText}>Start This Workout Now</Text>
-            </TouchableOpacity>
-          )}
 
           {/* Dismiss Button */}
           <TouchableOpacity
@@ -185,42 +162,13 @@ const styles = StyleSheet.create({
         } as any)
       : {}),
   },
-  generatedModalHeaderBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 122, 255, 0.14)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 122, 255, 0.3)',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 12,
-    gap: 6,
-    marginBottom: 16,
-  },
-  generatedModalHeaderBadgeText: {
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#007AFF',
-    letterSpacing: 0.6,
-  },
-  generatedWorkoutIconWrapper: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(0, 122, 255, 0.12)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(0, 122, 255, 0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
   generatedModalTitle: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 22,
     fontWeight: '700',
     color: '#FFFFFF',
     textAlign: 'center',
+    marginTop: 4,
     marginBottom: 6,
     letterSpacing: -0.4,
   },
@@ -328,14 +276,15 @@ const styles = StyleSheet.create({
   },
   generatedProceedBtn: {
     width: '100%',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    height: 50,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 4,
     marginBottom: 8,
-    shadowColor: '#007AFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
@@ -344,26 +293,9 @@ const styles = StyleSheet.create({
   generatedProceedBtnText: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: '#000000',
     letterSpacing: -0.3,
-  },
-  generatedStartDirectBtn: {
-    width: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
-    borderRadius: 14,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  generatedStartDirectBtnText: {
-    fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#FFFFFF',
   },
   generatedDismissBtn: {
     width: '100%',

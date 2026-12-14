@@ -19,7 +19,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Line, Polygon, Text as SvgText } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import {
-  ChevronLeft,
   CheckCircle2,
   User,
   Shield,
@@ -29,6 +28,7 @@ import {
   Flame,
   Zap,
 } from '../../components/icons';
+import { BackButton } from '../../components/BackButton';
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { OptionWheel } from '../../components/OptionWheel';
 import { useAuthStore } from '../../store/authStore';
@@ -44,10 +44,8 @@ interface ProfileSetupScreenProps {
 type GenderOption = 'male' | 'female' | 'prefer_not_to_say';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 const ITEM_HEIGHT = 46;
 const VISIBLE_ROWS = 5;
@@ -209,7 +207,7 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         </View>
         <View style={styles.checkCircleWrapper}>
           {isSelected ? (
-            <CheckCircle2 size={22} color="#007AFF" />
+            <CheckCircle2 size={22} color="#FFFFFF" />
           ) : (
             <View style={styles.unselectedRing} />
           )}
@@ -694,16 +692,11 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       {/* Standard iOS Navigation Header & Continuous Slim Animated Progress Bar */}
       <View style={styles.header}>
         <View style={styles.navBar}>
-          <TouchableOpacity
+          <BackButton
             style={styles.backButton}
             onPress={handleBack}
-            activeOpacity={0.6}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            accessibilityRole="button"
             accessibilityLabel="Go back"
-          >
-            <ChevronLeft size={24} color="#007AFF" />
-          </TouchableOpacity>
+          />
         </View>
 
         <View style={styles.progressTrack}>
@@ -735,6 +728,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
             <View style={styles.stepSection}>
               <StepTitleGroup
                 title="What is your gender?"
+                subtitle="We use this to calculate your basal metabolic rate and body composition targets."
                 stepKey={currentStep}
               />
 
@@ -781,7 +775,8 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
         {currentStep === 2 && (
           <View style={styles.stepSection}>
             <StepTitleGroup
-              title={"Select your\ndate of birth"}
+              title="When were you born?"
+              subtitle="Your age helps calibrate your basal metabolism and daily calorie expenditure."
               stepKey={currentStep}
             />
 
@@ -948,7 +943,8 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
         {currentStep === 3 && (
           <View style={styles.stepSection}>
             <StepTitleGroup
-              title="What is your weight?"
+              title="What is your current weight?"
+              subtitle="Scroll to select your weight. We'll track your body recomposition over time."
               stepKey={currentStep}
             />
 
@@ -1001,6 +997,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="What is your height?"
+              subtitle="Drag the ruler to set your height. Combined with weight, this calibrates your BMI."
               stepKey={currentStep}
             />
 
@@ -1093,7 +1090,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     y1={HEIGHT_CENTER_Y}
                     x2={RULER_BASELINE_X}
                     y2={HEIGHT_CENTER_Y}
-                    stroke="#007AFF"
+                    stroke="#FFFFFF"
                     strokeWidth={2.8}
                     strokeLinecap="round"
                   />
@@ -1101,7 +1098,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                   {/* Pointer Arrow (▶) pointing at the ruler tick */}
                   <Polygon
                     points={`${RULER_BASELINE_X - 8},${HEIGHT_CENTER_Y - 5} ${RULER_BASELINE_X + 2},${HEIGHT_CENTER_Y} ${RULER_BASELINE_X - 8},${HEIGHT_CENTER_Y + 5}`}
-                    fill="#007AFF"
+                    fill="#FFFFFF"
                   />
                 </Svg>
 
@@ -1264,7 +1261,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           }
         >
           {isSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+            <ActivityIndicator size="small" color="#000000" />
           ) : (
             <Text style={styles.primaryButtonText}>
               {(currentStep === 5 && goal === 'maintain') || currentStep === 6
@@ -1313,7 +1310,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 1.5,
   },
   scrollContent: {
@@ -1369,8 +1366,8 @@ const styles = StyleSheet.create({
       : {}),
   },
   optionCardSelected: {
-    borderColor: '#007AFF',
-    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   optionIconBox: {
     width: 24,
@@ -1410,7 +1407,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tagBadgeSelected: {
-    backgroundColor: 'rgba(0, 122, 255, 0.2)',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
   },
   tagBadgeText: {
     fontFamily: APPLE_FONT_FAMILY,
@@ -1421,7 +1418,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   tagBadgeTextSelected: {
-    color: '#007AFF',
+    color: '#FFFFFF',
   },
   checkCircleWrapper: {
     width: 24,
@@ -1607,7 +1604,7 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 20,
     fontWeight: '700',
-    color: '#007AFF',
+    color: '#FFFFFF',
   },
   heightHeroSecondary: {
     fontFamily: APPLE_FONT_FAMILY,
@@ -1679,12 +1676,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
   },
   primaryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#007AFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
@@ -1696,8 +1693,8 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: '#000000',
     letterSpacing: -0.4,
   },
 });

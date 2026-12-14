@@ -12,9 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  ChevronLeft,
   ArrowRight,
-  ArrowLeft,
   AlertCircle,
   Zap,
   Sparkles,
@@ -30,6 +28,7 @@ import {
   Shield,
 } from '../../components/icons';
 import * as Haptics from 'expo-haptics';
+import { BackButton } from '../../components/BackButton';
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { FloatingLabelInput } from '../../components/FloatingLabelInput';
 import { useCustomWorkoutsStore, CustomRoutineWorkout, CustomExerciseItem } from '../../store/customWorkoutsStore';
@@ -41,16 +40,16 @@ interface OnboardingScreenProps {
   route?: {
     params?: {
       autofill?: boolean;
+      googleUser?: any;
+      googleToken?: string;
     };
   };
   navigation: any;
 }
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 /**
  * Animated Step Title Group matching ProfileSetupScreen UI/UX (+20px to 0px fade)
@@ -186,7 +185,7 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         accessibilityLabel={title}
       >
         <View style={styles.optionIconBox}>
-          <IconComponent size={22} color="rgba(255, 255, 255, 0.6)" strokeWidth={2} />
+          <IconComponent size={22} color={isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.7)'} strokeWidth={2} />
         </View>
         <View style={styles.optionContent}>
           <Text style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
@@ -196,7 +195,7 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         </View>
         <View style={styles.checkCircleWrapper}>
           {isSelected ? (
-            <CheckCircle2 size={22} color="#007AFF" />
+            <CheckCircle2 size={22} color="#FFFFFF" />
           ) : (
             <View style={styles.unselectedRing} />
           )}
@@ -355,6 +354,13 @@ const GENERATE_WORKOUT_OPTIONS = [
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navigation }) => {
   const isAutofill = Boolean(route?.params?.autofill);
+  const googleUser = route?.params?.googleUser;
+  const googleToken = route?.params?.googleToken;
+
+  const googleFullName = (googleUser?.name || '').trim();
+  const nameParts = googleFullName ? googleFullName.split(/\s+/) : [];
+  const initialFirstName = nameParts[0] || (isAutofill ? 'Jane' : '');
+  const initialLastName = nameParts.slice(1).join(' ') || (isAutofill ? 'Doe' : '');
 
   // 1 to 7: Question steps
   // 8: Agentic Loading Screen
@@ -363,8 +369,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
   const totalQuestionSteps = 7;
 
   // Step 1: Names
-  const [firstName, setFirstName] = useState(isAutofill ? 'Jane' : '');
-  const [lastName, setLastName] = useState(isAutofill ? 'Doe' : '');
+  const [firstName, setFirstName] = useState(initialFirstName);
+  const [lastName, setLastName] = useState(initialLastName);
   const [firstNameError, setFirstNameError] = useState(false);
   const [lastNameError, setLastNameError] = useState(false);
 
@@ -531,6 +537,14 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
       // Ignore
     }
   };
+
+  useEffect(() => {
+    if (googleUser?.name) {
+      const parts = googleUser.name.trim().split(/\s+/);
+      if (parts[0] && !firstName) setFirstName(parts[0]);
+      if (parts.length > 1 && !lastName) setLastName(parts.slice(1).join(' '));
+    }
+  }, [googleUser]);
 
   useEffect(() => {
     if (route?.params?.autofill) {
@@ -711,7 +725,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
     if (currentStep > 1 && currentStep <= 7) {
       transitionToStep(currentStep - 1, 'backward');
     } else if (currentStep === 1) {
-      navigation.navigate('Welcome');
+      navigation.navigate('Login');
     }
   };
 
@@ -724,14 +738,24 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
 
     useDevMockStore.getState().setMockEnabled(true);
     const memberUser = {
-      id: 1,
+      ...(googleUser || {}),
+      id: googleUser?.id || 1,
       name: `${firstName.trim() || 'Jane'} ${lastName.trim() || 'Doe'}`,
-      email: `${(firstName.trim() || 'jane').toLowerCase()}@gymflow.test`,
-      role: 'member' as const,
+      email: googleUser?.email || `${(firstName.trim() || 'jane').toLowerCase()}@gymflow.test`,
+      role: (googleUser?.role || 'member') as 'member' | 'coach' | 'admin',
       must_change_password: false,
       fitness_goal: fitnessGoal || 'build_muscle',
+      body_type: bodyType,
+      fitness_level: fitnessLevel,
+      days_per_week: daysPerWeek ? parseInt(daysPerWeek, 10) : 4,
+      training_type: trainingType,
+      is_profile_completed: true,
     };
-    await useAuthStore.getState().setAuth('dev-offline-token-gymflow', memberUser, false);
+
+    navigation.navigate('Welcome', {
+      googleUser: memberUser,
+      googleToken: googleToken || 'gymflow-token',
+    });
   };
 
   const handleOptionSelect = (setter: (val: string) => void, val: string, errorClearer: (err: boolean) => void) => {
@@ -786,7 +810,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
       {
         id: `ex-${workoutId}-1`,
         title: trainingType === 'calisthenics' ? 'Weighted Pull-Ups' : 'Barbell Back Squats',
-        slug: 'barbell-squat',
+        slug: trainingType === 'calisthenics' ? 'weighted-pull-up' : 'squat',
         category: trainingType === 'calisthenics' ? 'Back' : 'Legs',
         equipment: trainingType === 'calisthenics' ? 'Pull-Up Bar' : 'Barbell & Squat Rack',
         difficulty: planDetails.difficulty,
@@ -814,7 +838,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
       {
         id: `ex-${workoutId}-3`,
         title: 'Barbell Bent-Over Row',
-        slug: 'bent-over-row',
+        slug: 'barbell-row',
         category: 'Back',
         equipment: 'Barbell',
         difficulty: planDetails.difficulty,
@@ -842,7 +866,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
       {
         id: `ex-${workoutId}-5`,
         title: 'Romanian Deadlifts',
-        slug: 'deadlift',
+        slug: 'romanian-deadlift',
         category: 'Hamstrings',
         equipment: 'Barbell',
         difficulty: planDetails.difficulty,
@@ -894,14 +918,25 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
     useDevMockStore.getState().setMockEnabled(true);
 
     const memberUser = {
-      id: 1,
+      ...(googleUser || {}),
+      id: googleUser?.id || 1,
       name: `${firstName.trim() || 'Jane'} ${lastName.trim() || 'Doe'}`,
-      email: `${(firstName.trim() || 'jane').toLowerCase()}@gymflow.test`,
-      role: 'member' as const,
+      email: googleUser?.email || `${(firstName.trim() || 'jane').toLowerCase()}@gymflow.test`,
+      role: (googleUser?.role || 'member') as 'member' | 'coach' | 'admin',
       must_change_password: false,
       fitness_goal: fitnessGoal || 'build_muscle',
+      body_type: bodyType,
+      fitness_level: fitnessLevel,
+      days_per_week: daysPerWeek ? parseInt(daysPerWeek, 10) : 4,
+      training_type: trainingType,
+      is_profile_completed: true,
     };
-    await useAuthStore.getState().setAuth('dev-offline-token-gymflow', memberUser, false);
+
+    navigation.navigate('Welcome', {
+      googleUser: memberUser,
+      googleToken: googleToken || 'gymflow-token',
+      generatedWorkout: customWorkout,
+    });
   };
 
   return (
@@ -914,16 +949,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
         {currentStep <= 7 && (
           <View style={styles.header}>
             <View style={styles.navBar}>
-              <TouchableOpacity
+              <BackButton
                 style={styles.backButton}
                 onPress={handleBack}
-                activeOpacity={0.6}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                accessibilityRole="button"
                 accessibilityLabel="Go back"
-              >
-                <ChevronLeft size={24} color="#007AFF" />
-              </TouchableOpacity>
+              />
             </View>
 
             <View style={styles.progressTrack}>
@@ -983,6 +1013,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
                     shakeTrigger={shakeTrigger}
                     autoCapitalize="words"
                     autoFocus={true}
+                    activeColor="#FFFFFF"
                   />
 
                   <FloatingLabelInput
@@ -997,6 +1028,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
                     errorMessage="Please enter your last name"
                     shakeTrigger={shakeTrigger}
                     autoCapitalize="words"
+                    activeColor="#FFFFFF"
                   />
                 </View>
               </View>
@@ -1276,7 +1308,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 1.5,
   },
   scrollContainer: {
@@ -1344,8 +1376,8 @@ const styles = StyleSheet.create({
       : {}),
   },
   optionCardSelected: {
-    borderColor: '#007AFF',
-    backgroundColor: 'rgba(0, 122, 255, 0.12)',
+    borderColor: '#FFFFFF',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
   optionCardError: {
     borderColor: '#FF3B30',
@@ -1395,18 +1427,18 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   tagBadgeSelected: {
-    backgroundColor: 'rgba(0, 122, 255, 0.2)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
   tagBadgeText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#FFFFFF',
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   tagBadgeTextSelected: {
-    color: '#007AFF',
+    color: '#FFFFFF',
   },
   checkCircleWrapper: {
     width: 24,
@@ -1431,12 +1463,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
   },
   primaryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#007AFF',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 10,
@@ -1448,8 +1480,8 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 17,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: '700',
+    color: '#000000',
     letterSpacing: -0.4,
   },
   globalErrorBanner: {

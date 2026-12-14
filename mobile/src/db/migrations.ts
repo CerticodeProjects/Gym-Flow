@@ -83,6 +83,22 @@ export const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 7,
+    name: 'v7_add_user_id_to_chat_message',
+    up: async (db: SQLiteDatabase) => {
+      try {
+        await db.execAsync('ALTER TABLE ChatMessage ADD COLUMN user_id TEXT;');
+      } catch {
+        // Column may already exist
+      }
+      try {
+        await db.execAsync('CREATE INDEX IF NOT EXISTS idx_chat_message_user_session ON ChatMessage (user_id, session_id);');
+      } catch {
+        // Index may already exist
+      }
+    },
+  },
 ];
 
 /**

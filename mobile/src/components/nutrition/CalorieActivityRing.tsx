@@ -20,8 +20,8 @@ export const CalorieActivityRing: React.FC<CalorieActivityRingProps> = ({
           percentage={caloriesPct}
           size={196}
           strokeWidth={17}
-          color="#30D158"
-          trackColor="rgba(48, 209, 88, 0.12)"
+          color="#4ADE80"
+          trackColor="rgba(74, 222, 128, 0.14)"
           showPercentageText={false}
         >
           <View style={styles.circleInnerContent}>
@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   circleCaloriesUnit: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#30D158',
+    color: '#4ADE80',
     letterSpacing: 1.2,
     marginTop: 2,
   },

@@ -846,5 +846,75 @@ export const SF_SYMBOLS_VECTORS: Record<string, RenderFn> = {
       <Path d="M8 10.5H16M8 14.5H13" />
     </G>
   ),
+
+  // Eye (password visibility toggle)
+  'eye': ({ color, strokeWidth }) => (
+    <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <Circle cx="12" cy="12" r="3" />
+    </G>
+  ),
+  'eye.fill': ({ color, strokeWidth }) => (
+    <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <Circle cx="12" cy="12" r="3" fill={color} />
+    </G>
+  ),
+  'eye.slash': ({ color, strokeWidth }) => (
+    <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+      <Path d="M1 1l22 22" />
+    </G>
+  ),
+  'eye.slash.fill': ({ color, strokeWidth }) => (
+    <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+      <Path d="M1 1l22 22" />
+    </G>
+  ),
+
+  // Biometrics: Face ID & Touch ID
+  'faceid': ({ color, strokeWidth }) => (
+    <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M7 3H5a2 2 0 0 0-2 2v2" />
+      <Path d="M17 3h2a2 2 0 0 1 2 2v2" />
+      <Path d="M3 17v2a2 2 0 0 0 2 2h2" />
+      <Path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+      <Circle cx="9" cy="10" r="1" fill={color} />
+      <Circle cx="15" cy="10" r="1" fill={color} />
+      <Path d="M9.5 15a3.5 3.5 0 0 0 5 0" />
+      <Path d="M12 11v2" />
+    </G>
+  ),
+  'touchid': ({ color, strokeWidth }) => (
+    <Path
+      d="M12 2a10 10 0 0 0-10 10c0 3 1.5 5.5 3.5 7.5M12 6a6 6 0 0 0-6 6c0 2 1 3.5 2 5M12 10a2 2 0 0 0-2 2c0 1.5.5 2.5 1.5 3.5M16 19.5c1.5-1.5 2.5-3.5 2.5-5.5a6 6 0 0 0-6-6M19.5 16.5c1.5-1.5 2.5-3.5 2.5-5.5a10 10 0 0 0-10-10"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  ),
+
+  // Apple SF Symbols: Stop / Square
+  'stop.fill': ({ color }) => (
+    <Rect x="5.5" y="5.5" width="13" height="13" rx="2.5" fill={color} />
+  ),
+  'stop': ({ color, strokeWidth }) => (
+    <Rect x="5.5" y="5.5" width="13" height="13" rx="2.5" stroke={color} strokeWidth={strokeWidth} fill="none" />
+  ),
+  'stop.circle.fill': ({ color }) => (
+    <G fill="none">
+      <Circle cx="12" cy="12" r="10" fill={color} />
+      <Rect x="8" y="8" width="8" height="8" rx="1.5" fill="#000000" />
+    </G>
+  ),
+  'square.fill': ({ color }) => (
+    <Rect x="5.5" y="5.5" width="13" height="13" rx="2.5" fill={color} />
+  ),
+  'square': ({ color, strokeWidth }) => (
+    <Rect x="5.5" y="5.5" width="13" height="13" rx="2.5" stroke={color} strokeWidth={strokeWidth} fill="none" />
+  ),
 };
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { ChevronRight } from '../icons';
-import { borderRadius, spacing } from '../../theme';
+import { colors, borderRadius, spacing } from '../../theme';
 
 interface ProfileSetupBannerProps {
   onPressSetup: () => void;
@@ -27,7 +27,7 @@ export const ProfileSetupBanner: React.FC<ProfileSetupBannerProps> = ({ onPressS
         accessibilityLabel="Finish Your Profile Setup"
       >
         <Text style={styles.profileSetupButtonText}>Set Up Profile</Text>
-        <ChevronRight size={16} color="#000000" strokeWidth={2.5} />
+        <ChevronRight size={16} color={colors.textInverse} strokeWidth={2.5} />
       </TouchableOpacity>
     </View>
   );
@@ -35,11 +35,11 @@ export const ProfileSetupBanner: React.FC<ProfileSetupBannerProps> = ({ onPressS
 
 const styles = StyleSheet.create({
   profileSetupCard: {
-    backgroundColor: '#111111',
+    backgroundColor: colors.surfaceElevated,
     borderRadius: borderRadius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: colors.borderHighlight,
     marginBottom: spacing.lg,
   },
   profileSetupTop: {
@@ -51,20 +51,20 @@ const styles = StyleSheet.create({
   profileSetupStepsCount: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 12,
-    color: '#888888',
+    color: colors.textMuted,
   },
   profileSetupTitle: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: colors.text,
     marginBottom: 6,
     letterSpacing: -0.3,
   },
   profileSetupSubtitle: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 13,
-    color: '#A0A0A0',
+    color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: 16,
   },
@@ -72,21 +72,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
     gap: 6,
-    shadowColor: '#FFFFFF',
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.35,
     shadowRadius: 6,
-    elevation: 3,
+    elevation: 4,
   },
   profileSetupButtonText: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 14,
     fontWeight: '700',
-    color: '#000000',
+    color: colors.textInverse,
   },
 });

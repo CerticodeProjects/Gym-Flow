@@ -13,10 +13,8 @@ import * as Haptics from 'expo-haptics';
 import { ArchiveBox, Trash } from './icons';
 
 const APPLE_FONT = Platform.OS === 'web'
-  ? '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif'
-  : Platform.OS === 'ios'
-  ? 'System'
-  : 'Roboto';
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
 
 export interface SwipeRowProps {
   children: React.ReactNode;
@@ -199,6 +197,12 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
     extrapolate: 'clamp',
   });
 
+  const railOpacity = translateX.interpolate({
+    inputRange: [-20, -4, 0],
+    outputRange: [1, 0.3, 0],
+    extrapolate: 'clamp',
+  });
+
   return (
     <Animated.View
       style={[
@@ -212,7 +216,7 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
       onLayout={onLayout}
     >
       {/* Background action rail */}
-      <View style={styles.actionRail}>
+      <Animated.View style={[styles.actionRail, { opacity: railOpacity }]}>
         {onArchive && (
           <TouchableOpacity
             style={[styles.actionBtn, { width: actionWidth, backgroundColor: archiveColor }]}
@@ -242,7 +246,7 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
             </Animated.View>
           </TouchableOpacity>
         )}
-      </View>
+      </Animated.View>
 
       {/* Foreground card */}
       <Animated.View
@@ -285,6 +289,10 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     alignItems: 'stretch',
+    borderTopRightRadius: 15,
+    borderBottomRightRadius: 15,
+    overflow: 'hidden',
+    zIndex: 1,
   },
   actionBtn: {
     alignItems: 'center',
@@ -306,6 +314,8 @@ const styles = StyleSheet.create({
   surface: {
     backgroundColor: '#27272a',
     width: '100%',
+    borderRadius: 15,
+    zIndex: 2,
   },
   backdropCover: {
     position: 'absolute',

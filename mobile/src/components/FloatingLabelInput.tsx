@@ -29,6 +29,7 @@ interface FloatingLabelInputProps {
   containerStyle?: StyleProp<ViewStyle>;
   suffix?: React.ReactNode;
   backgroundColor?: string;
+  activeColor?: string;
 }
 
 export const FloatingLabelInput: React.FC<FloatingLabelInputProps> = ({
@@ -44,6 +45,7 @@ export const FloatingLabelInput: React.FC<FloatingLabelInputProps> = ({
   containerStyle,
   suffix,
   backgroundColor = colors.background,
+  activeColor,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
   const inputRef = useRef<TextInput>(null);
@@ -102,10 +104,12 @@ export const FloatingLabelInput: React.FC<FloatingLabelInputProps> = ({
     outputRange: [15, 12],
   });
 
+  const activeHighlight = activeColor || colors.primary;
+
   const labelColor = hasError
     ? colors.error
     : isFocused
-    ? colors.primary
+    ? activeHighlight
     : isFloating
     ? colors.textSecondary
     : colors.textMuted;
@@ -113,7 +117,7 @@ export const FloatingLabelInput: React.FC<FloatingLabelInputProps> = ({
   const borderColor = hasError
     ? colors.error
     : isFocused
-    ? colors.primary
+    ? activeHighlight
     : '#D1D5DB';
 
   return (

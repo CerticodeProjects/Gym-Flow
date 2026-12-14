@@ -1512,12 +1512,37 @@ export const workoutAssetMap: Record<string, any[]> = {
   ],
 };
 
-export function getLocalWorkoutFrame(slug: string, frame: 1 | 2 | 3 = 1) {
-  const frames = workoutAssetMap[slug];
-  if (frames && frames[frame - 1]) return frames[frame - 1];
-  return null;
+import { resolveExerciseSlug, EXERCISE_SLUG_ALIASES } from '../utils/workoutSlugResolver';
+
+// Register known aliases directly into workoutAssetMap
+for (const [alias, canonical] of Object.entries(EXERCISE_SLUG_ALIASES)) {
+  if (workoutAssetMap[canonical] && !workoutAssetMap[alias]) {
+    workoutAssetMap[alias] = workoutAssetMap[canonical];
+  }
 }
 
-export function hasLocalWorkoutAsset(slug: string): boolean {
-  return Boolean(workoutAssetMap[slug] && workoutAssetMap[slug].length > 0);
+export function getLocalWorkoutFrame(
+  slug?: string | null,
+  frame: 1 | 2 | 3 = 1,
+  title?: string | null,
+  category?: string | null
+) {
+  if (slug && workoutAssetMap[slug] && workoutAssetMap[slug][frame - 1]) {
+    return workoutAssetMap[slug][frame - 1];
+  }
+  const resolved = resolveExerciseSlug(slug, title, category);
+  if (resolved && workoutAssetMap[resolved] && workoutAssetMap[resolved][frame - 1]) {
+    return workoutAssetMap[resolved][frame - 1];
+  }
+  return workoutAssetMap['squat']?.[frame - 1] || null;
+}
+
+export function hasLocalWorkoutAsset(
+  slug?: string | null,
+  title?: string | null,
+  category?: string | null
+): boolean {
+  if (slug && workoutAssetMap[slug] && workoutAssetMap[slug].length > 0) return true;
+  const resolved = resolveExerciseSlug(slug, title, category);
+  return Boolean(resolved && workoutAssetMap[resolved] && workoutAssetMap[resolved].length > 0);
 }

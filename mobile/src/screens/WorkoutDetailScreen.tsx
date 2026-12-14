@@ -10,11 +10,12 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Dumbbell, Repeat, Timer, Lightbulb } from '../components/icons';
+import { Dumbbell, Repeat, Timer, Lightbulb } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import { colors, typography, borderRadius, spacing } from '../theme';
 import { WorkoutIllustration } from '../components/WorkoutIllustration';
 import { MSW_SLUG_MAP } from '../sync/workoutMerge';
-import { workoutAssetMap } from '../assets/workoutAssetMap';
+import { resolveExerciseSlug } from '../utils/workoutSlugResolver';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { resolveWorkoutImage } from '../sync/categoryArt';
 import { useSyncStore } from '../store/syncStore';
@@ -26,41 +27,6 @@ const APPLE_FONT_FAMILY =
     : Platform.OS === 'ios'
     ? 'System'
     : 'Roboto';
-
-function resolveExerciseSlug(slug?: string, title?: string, category?: string): string {
-  if (slug && workoutAssetMap[slug]) return slug;
-
-  const t = (title || '').toLowerCase();
-  if (t.includes('incline bench')) return 'incline-bench-press';
-  if (t.includes('bench press') || t.includes('bench')) return 'bench-press';
-  if (t.includes('squat')) return 'barbell-squat';
-  if (t.includes('deadlift')) return 'deadlift';
-  if (t.includes('bicep') || t.includes('curl')) return 'dumbbell-curl';
-  if (t.includes('tricep') || t.includes('pushdown')) return 'cable-lat-pulldown';
-  if (t.includes('pulldown') || t.includes('lat pull')) return 'lat-pulldown';
-  if (t.includes('lateral raise')) return 'lateral-raise';
-  if (t.includes('front raise')) return 'dumbbell-front-raise';
-  if (t.includes('calf raise')) return 'standing-calf-raise';
-  if (t.includes('leg raise')) return 'hanging-leg-raise';
-  if (t.includes('leg press')) return 'leg-press';
-  if (t.includes('push up') || t.includes('pushup')) return 'push-up';
-  if (t.includes('pull up') || t.includes('pullup') || t.includes('chin')) return 'chin-up';
-  if (t.includes('dip')) return 'dip';
-  if (t.includes('plank')) return 'plank';
-  if (t.includes('row')) return 'barbell-row';
-  if (t.includes('overhead') || t.includes('military') || t.includes('shoulder press')) return 'overhead-press';
-  if (t.includes('lunge')) return 'lunge';
-
-  const c = (category || '').toLowerCase();
-  if (c.includes('chest')) return 'bench-press';
-  if (c.includes('back')) return 'lat-pulldown';
-  if (c.includes('leg')) return 'barbell-squat';
-  if (c.includes('arm')) return 'dumbbell-curl';
-  if (c.includes('core')) return 'plank';
-  if (c.includes('shoulder')) return 'lateral-raise';
-
-  return slug || 'bench-press';
-}
 
 interface WorkoutDetailScreenProps {
   route: any;
@@ -171,7 +137,7 @@ export const WorkoutDetailScreen: React.FC<WorkoutDetailScreenProps> = ({ route,
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator color="#FFFFFF" size="large" />
+          <ActivityIndicator color="#EC6B3D" size="large" />
         </View>
       </SafeAreaView>
     );
@@ -197,14 +163,12 @@ export const WorkoutDetailScreen: React.FC<WorkoutDetailScreenProps> = ({ route,
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Navigation Top Bar */}
         <View style={styles.topBar}>
-          <TouchableOpacity
+          <BackButton
             style={styles.backButton}
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
+            color="#EC6B3D"
+            onPress={() => (navigation.canGoBack?.() ? navigation.goBack() : navigation.navigate('MainTabs', { screen: 'CatalogTab' }))}
             accessibilityLabel="Back to workouts"
-          >
-            <ArrowLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+          />
           <Text style={styles.topBarTitle}>Workout Details</Text>
           <View style={styles.topBarRightSpacer} />
         </View>
@@ -213,25 +177,20 @@ export const WorkoutDetailScreen: React.FC<WorkoutDetailScreenProps> = ({ route,
         <View style={styles.heroContainer}>
           {(() => {
             const rawSlug = workout?.slug || (workout?.id ? MSW_SLUG_MAP[workout.id] : undefined);
-            const slug = resolveExerciseSlug(rawSlug, workout?.title, workout?.category);
-            if (slug && workoutAssetMap[slug]) {
-              return (
-                <WorkoutIllustration
-                  slug={slug}
-                  interactive={true}
-                  autoPlay={true}
-                  loopIntervalMs={650}
-                  size={240}
-                  backgroundColor="#FFFFFF"
-                  containerStyle={styles.heroIllustrationContainer}
-                />
-              );
-            }
+            const targetTitle = workout?.title || exercise?.title;
+            const targetCat = workout?.category || exercise?.category;
+            const slug = resolveExerciseSlug(rawSlug, targetTitle, targetCat);
             return (
-              <Image
-                source={img.isOfflineFallback ? require('../../assets/category/full-body.png') : { uri: img.resolvedImage }}
-                style={styles.heroImage}
-                resizeMode="contain"
+              <WorkoutIllustration
+                slug={slug}
+                title={targetTitle}
+                category={targetCat}
+                interactive={true}
+                autoPlay={true}
+                loopIntervalMs={650}
+                size={240}
+                backgroundColor="#FFFFFF"
+                containerStyle={styles.heroIllustrationContainer}
               />
             );
           })()}
@@ -259,19 +218,19 @@ export const WorkoutDetailScreen: React.FC<WorkoutDetailScreenProps> = ({ route,
           {/* Core Target Specs: Sets, Reps, Rest Time */}
           <View style={styles.specsRow}>
             <View style={styles.specCard}>
-              <Dumbbell size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Dumbbell size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{targetSets} Sets</Text>
               <Text style={styles.specLabel}>TARGET SETS</Text>
             </View>
 
             <View style={styles.specCard}>
-              <Repeat size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Repeat size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{repsFormatted}</Text>
               <Text style={styles.specLabel}>TARGET REPS</Text>
             </View>
 
             <View style={styles.specCard}>
-              <Timer size={20} color="#FFFFFF" style={styles.specIcon} />
+              <Timer size={20} color="#EC6B3D" style={styles.specIcon} />
               <Text style={styles.specValue}>{targetRest}</Text>
               <Text style={styles.specLabel}>REST TIME</Text>
             </View>
@@ -280,7 +239,7 @@ export const WorkoutDetailScreen: React.FC<WorkoutDetailScreenProps> = ({ route,
           {/* Description & Technique Tips Card */}
           <View style={styles.techniqueCard}>
             <View style={styles.techniqueHeader}>
-              <Lightbulb size={16} color="#FFFFFF" />
+              <Lightbulb size={16} color="#EC6B3D" />
               <Text style={styles.techniqueTitle}>Description & Technique</Text>
             </View>
             <Text style={styles.techniqueText}>{descriptionText}</Text>
@@ -364,7 +323,7 @@ const styles = StyleSheet.create({
   },
   category: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: '#EC6B3D',
     letterSpacing: 0.5,
     fontWeight: '800',
     fontFamily: APPLE_FONT_FAMILY,

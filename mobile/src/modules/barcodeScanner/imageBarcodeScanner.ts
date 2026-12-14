@@ -68,15 +68,7 @@ export async function detectBarcodeFromImage(
   // 2. Web Scanning: Use native BarcodeDetector or ZXing WebAssembly polyfill
   if (Platform.OS === 'web') {
     try {
-      let DetectorClass = typeof window !== 'undefined' ? (window as any).BarcodeDetector : null;
-      if (!DetectorClass) {
-        try {
-          // Use synchronous require instead of dynamic import which can fail in Metro
-          // eslint-disable-next-line @typescript-eslint/no-var-requires
-          const poly = require('barcode-detector');
-          DetectorClass = poly.BarcodeDetector;
-        } catch {}
-      }
+      const DetectorClass = typeof window !== 'undefined' ? (window as any).BarcodeDetector : null;
 
       if (DetectorClass) {
         const detector = new DetectorClass({

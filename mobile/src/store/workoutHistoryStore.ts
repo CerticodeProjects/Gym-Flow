@@ -1,30 +1,56 @@
 import { create } from 'zustand';
+import type { WorkoutHistoryItem } from '../types';
+import {
+  fetchWorkoutHistoryFromStorage,
+  persistWorkoutHistoryEntry,
+  deduplicateWorkoutHistory,
+} from '../services/workoutHistoryService';
 
-export interface WorkoutHistoryItem {
-  id: string;
-  workout_id: string;
-  workout_title: string;
-  completed_at: string;
-  duration_seconds: number;
-  calories_burned: number;
-  exercises_completed: number;
-  total_exercises: number;
-  category?: string;
-}
+export type { WorkoutHistoryItem };
 
 interface WorkoutHistoryState {
   history: WorkoutHistoryItem[];
+  isLoading: boolean;
   addHistoryEntry: (entry: WorkoutHistoryItem) => void;
+  setHistory: (history: WorkoutHistoryItem[]) => void;
+  loadHistory: (forceRefresh?: boolean) => Promise<WorkoutHistoryItem[]>;
   clearHistory: () => void;
 }
 
-const INITIAL_HISTORY: WorkoutHistoryItem[] = [];
+export const useWorkoutHistoryStore = create<WorkoutHistoryState>((set, get) => ({
+  history: [],
+  isLoading: false,
 
-export const useWorkoutHistoryStore = create<WorkoutHistoryState>((set) => ({
-  history: INITIAL_HISTORY,
-  addHistoryEntry: (entry) =>
+  addHistoryEntry: (entry) => {
     set((state) => ({
-      history: [entry, ...state.history],
-    })),
+      history: deduplicateWorkoutHistory([entry, ...state.history]),
+    }));
+    // Persist to SQLite ProgressEntry so it survives app restarts
+    persistWorkoutHistoryEntry(entry).catch(() => {});
+  },
+
+  setHistory: (history) => {
+    set({
+      history: deduplicateWorkoutHistory(history),
+    });
+  },
+
+  loadHistory: async (forceRefresh = false) => {
+    // Only show loading indicator if current list is empty to prevent UI flickers
+    if (get().history.length === 0) {
+      set({ isLoading: true });
+    }
+
+    try {
+      const stored = await fetchWorkoutHistoryFromStorage(forceRefresh);
+      const merged = deduplicateWorkoutHistory([...get().history, ...stored]);
+      set({ history: merged, isLoading: false });
+      return merged;
+    } catch {
+      set({ isLoading: false });
+      return get().history;
+    }
+  },
+
   clearHistory: () => set({ history: [] }),
 }));

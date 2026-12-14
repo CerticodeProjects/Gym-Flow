@@ -10,20 +10,20 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   Alert,
   TouchableOpacity,
   Image,
   ActivityIndicator,
   Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView } from 'expo-camera';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import {
-  ArrowLeft,
   Camera,
   Image as ImageLucide,
 } from '../components/icons';
+import { BackButton } from '../components/BackButton';
 import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 
@@ -368,14 +368,10 @@ export const BarcodeScannerScreen: React.FC = () => {
       <View style={styles.uploadContainer}>
         {/* Top Header */}
         <View style={styles.uploadHeader}>
-          <TouchableOpacity
-            style={styles.circleButton}
+          <BackButton
             onPress={() => navigation.goBack()}
             accessibilityLabel="Back"
-            accessibilityRole="button"
-          >
-            <ArrowLeft color={colors.text} size={22} />
-          </TouchableOpacity>
+          />
 
           <View style={styles.headerTitleGroup}>
             <Text style={styles.headerTitleText}>Barcode Scanner</Text>
@@ -549,10 +545,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#CCFF00',
+    borderColor: '#FFFFFF',
   },
   detectedText: {
-    color: '#CCFF00',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },

@@ -11,6 +11,7 @@ interface ProfileRequiredModalProps {
 
 export const ProfileRequiredModal: React.FC<ProfileRequiredModalProps> = ({
   visible,
+  featureName,
   onClose,
   onNavigateProfileSetup,
 }) => {
@@ -40,7 +41,9 @@ export const ProfileRequiredModal: React.FC<ProfileRequiredModalProps> = ({
         <View style={styles.modalCard}>
           <Text style={styles.modalTitle}>Profile Setup Required</Text>
           <Text style={styles.modalSubtitle}>
-            You must complete your profile setup in order to use this feature.
+            {featureName
+              ? `You need to complete your profile setup first to unlock ${featureName}.`
+              : 'You need to complete your profile setup first in order to use this feature.'}
           </Text>
 
           <Text style={styles.modalFeatureDesc}>
@@ -136,18 +139,23 @@ const styles = StyleSheet.create({
   },
   modalDismissBtn: {
     width: '100%',
-    backgroundColor: '#007AFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+    shadowColor: '#FFFFFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 3,
   },
   modalDismissBtnText: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 15,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: '#000000',
   },
   modalCancelBtn: {
     width: '100%',

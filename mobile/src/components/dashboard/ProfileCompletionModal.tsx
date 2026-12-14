@@ -28,15 +28,15 @@ export const ProfileCompletionModal: React.FC<ProfileCompletionModalProps> = ({
     >
       <View style={styles.modalBackdrop}>
         <View style={styles.appleModalCard}>
-          {/* Apple "What's New" Header */}
-          <Text style={styles.appleModalTitle}>What’s New in GymFlow</Text>
+          {/* Apple "Profile Setup Completed" Header */}
+          <Text style={styles.appleModalTitle}>Profile Setup Completed</Text>
 
           {/* Apple Feature Rows with Signature Gold Icons */}
           <View style={styles.appleFeatureList}>
             {/* Feature 1: Workouts */}
             <View style={styles.appleFeatureItem}>
               <View style={styles.appleFeatureIconCol}>
-                <Dumbbell size={28} color="#FFCC00" strokeWidth={2.0} />
+                <Dumbbell size={28} color="#FFFFFF" strokeWidth={2.0} />
               </View>
               <View style={styles.appleFeatureTextCol}>
                 <Text style={styles.appleFeatureItemTitle}>Personalized Workout Plan</Text>
@@ -49,7 +49,7 @@ export const ProfileCompletionModal: React.FC<ProfileCompletionModalProps> = ({
             {/* Feature 2: Nutrition */}
             <View style={styles.appleFeatureItem}>
               <View style={styles.appleFeatureIconCol}>
-                <Flame size={28} color="#FFCC00" strokeWidth={2.0} />
+                <Flame size={28} color="#FFFFFF" strokeWidth={2.0} />
               </View>
               <View style={styles.appleFeatureTextCol}>
                 <Text style={styles.appleFeatureItemTitle}>Caloric & Nutrition Targets</Text>
@@ -62,7 +62,7 @@ export const ProfileCompletionModal: React.FC<ProfileCompletionModalProps> = ({
             {/* Feature 3: Biometrics / Watch */}
             <View style={styles.appleFeatureItem}>
               <View style={styles.appleFeatureIconCol}>
-                <Watch size={28} color="#FFCC00" strokeWidth={2.0} />
+                <Watch size={28} color="#FFFFFF" strokeWidth={2.0} />
               </View>
               <View style={styles.appleFeatureTextCol}>
                 <Text style={styles.appleFeatureItemTitle}>Biometrics Configured</Text>
@@ -177,15 +177,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   appleContinueBtn: {
-    backgroundColor: '#FFCC00',
+    backgroundColor: '#FFFFFF',
     borderRadius: 22,
     paddingVertical: 10,
     paddingHorizontal: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 6,
     elevation: 3,
   },

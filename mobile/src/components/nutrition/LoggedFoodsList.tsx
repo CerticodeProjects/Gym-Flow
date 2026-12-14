@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
-import { Trash2 } from '../icons';
+import { Trash2, Clock } from '../icons';
 
 export interface NutritionEntryItem {
   id: string;
@@ -15,6 +15,21 @@ export interface NutritionEntryItem {
   logged_at: string;
   image_url?: string | null;
   barcode?: string | null;
+}
+
+export function formatLoggedTime(isoOrTimestamp?: string | null): string {
+  if (!isoOrTimestamp) return '';
+  try {
+    const d = new Date(isoOrTimestamp);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  } catch {
+    return '';
+  }
 }
 
 interface LoggedFoodsListProps {
@@ -72,6 +87,8 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
       <View style={styles.insetGroupedCard}>
         {entries.map((entry, index) => {
           const isLast = index === entries.length - 1;
+          const timeText = formatLoggedTime(entry.logged_at);
+
           return (
             <View key={entry.id}>
               <View style={styles.entryRow}>
@@ -82,8 +99,16 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
                       <Text style={styles.entryFoodName} numberOfLines={1}>
                         {entry.food_name}
                       </Text>
-                      <View style={styles.entryMealTag}>
-                        <Text style={styles.entryMealTagText}>{entry.meal_type}</Text>
+                      <View style={styles.entryBadgesWrap}>
+                        <View style={styles.entryMealTag}>
+                          <Text style={styles.entryMealTagText}>{entry.meal_type}</Text>
+                        </View>
+                        {timeText ? (
+                          <View style={styles.entryTimeTag}>
+                            <Clock size={10} color="#FFFFFF" style={{ marginRight: 3.5 }} />
+                            <Text style={styles.entryTimeTagText}>{timeText}</Text>
+                          </View>
+                        ) : null}
                       </View>
                     </View>
                     <Text style={styles.entryMacroLine}>
@@ -181,14 +206,22 @@ const styles = StyleSheet.create({
   entryTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
     marginBottom: 3,
   },
   entryFoodName: {
+    flex: 1,
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
     letterSpacing: -0.2,
+  },
+  entryBadgesWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   entryMealTag: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
@@ -200,6 +233,20 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '500',
     color: 'rgba(255, 255, 255, 0.55)',
+  },
+  entryTimeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  entryTimeTagText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    letterSpacing: -0.1,
   },
   entryMacroLine: {
     fontSize: 12,

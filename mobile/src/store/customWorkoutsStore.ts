@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { MergedWorkout } from '../types';
+import { resolveExerciseSlug } from '../utils/workoutSlugResolver';
 
 export interface CustomExerciseItem {
   id: string;
@@ -22,11 +23,21 @@ export interface CustomRoutineWorkout extends MergedWorkout {
   created_at?: string;
 }
 
+export function sanitizeCustomRoutine(workout: CustomRoutineWorkout): CustomRoutineWorkout {
+  return {
+    ...workout,
+    routineExercises: (workout.routineExercises || []).map((ex) => ({
+      ...ex,
+      slug: resolveExerciseSlug(ex.slug, ex.title, ex.category),
+    })),
+  };
+}
+
 const DEFAULT_LEG_DAY_EXERCISES: CustomExerciseItem[] = [
   {
     id: 'ex-1',
     title: 'Barbell Back Squats',
-    slug: 'barbell-squat',
+    slug: 'squat',
     category: 'Legs',
     equipment: 'Barbell & Squat Rack',
     difficulty: 'Advanced',
@@ -54,7 +65,7 @@ const DEFAULT_LEG_DAY_EXERCISES: CustomExerciseItem[] = [
   {
     id: 'ex-3',
     title: 'Romanian Deadlifts',
-    slug: 'deadlift',
+    slug: 'romanian-deadlift',
     category: 'Legs',
     equipment: 'Barbell or Dumbbells',
     difficulty: 'Intermediate',
@@ -68,7 +79,7 @@ const DEFAULT_LEG_DAY_EXERCISES: CustomExerciseItem[] = [
   {
     id: 'ex-4',
     title: 'Standing Calf Raises',
-    slug: 'calf-raise',
+    slug: 'standing-calf-raise',
     category: 'Legs',
     equipment: 'Calf Machine',
     difficulty: 'Beginner',
@@ -108,7 +119,10 @@ export const useCustomWorkoutsStore = create<CustomWorkoutsState>((set, get) => 
   selectedRoutineExerciseIds: [],
   addCustomWorkout: (workout) =>
     set((state) => ({
-      customWorkouts: [workout, ...state.customWorkouts.filter((w) => w.id !== workout.id)],
+      customWorkouts: [
+        sanitizeCustomRoutine(workout),
+        ...state.customWorkouts.map(sanitizeCustomRoutine).filter((w) => w.id !== workout.id),
+      ],
     })),
   removeCustomWorkout: (id) =>
     set((state) => ({
@@ -153,9 +167,11 @@ export const useCustomWorkoutsStore = create<CustomWorkoutsState>((set, get) => 
       };
     }),
   getCustomWorkoutById: (id: string) => {
-    return get().customWorkouts.find((w) => w.id === id) || get().archivedWorkouts.find((w) => w.id === id);
+    const found = get().customWorkouts.find((w) => w.id === id) || get().archivedWorkouts.find((w) => w.id === id);
+    return found ? sanitizeCustomRoutine(found) : undefined;
   },
-  setPendingGeneratedWorkout: (workout) => set({ pendingGeneratedWorkout: workout }),
+  setPendingGeneratedWorkout: (workout) =>
+    set({ pendingGeneratedWorkout: workout ? sanitizeCustomRoutine(workout) : null }),
   setSelectedRoutineExerciseIds: (ids) => set({ selectedRoutineExerciseIds: ids }),
   toggleRoutineExerciseId: (id) =>
     set((state) => ({

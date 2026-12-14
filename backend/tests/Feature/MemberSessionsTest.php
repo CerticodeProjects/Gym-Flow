@@ -97,4 +97,42 @@ class MemberSessionsTest extends TestCase
             ->postJson('/api/v1/member/sessions/99999/cancel')
             ->assertStatus(404);
     }
+
+    public function test_book_session_returns_200(): void
+    {
+        [$user, $token] = $this->memberToken();
+        $session = $this->makeSession();
+
+        $this->withToken($token)
+            ->postJson("/api/v1/member/sessions/{$session->id}/book")
+            ->assertStatus(200)
+            ->assertJsonPath('is_booked', true)
+            ->assertJsonPath('can_cancel', true);
+
+        $this->assertDatabaseHas('session_bookings', [
+            'user_id'        => $user->id,
+            'gym_session_id' => $session->id,
+            'status'         => 'booked',
+        ]);
+    }
+
+    public function test_book_cancelled_session_returns_409(): void
+    {
+        [$user, $token] = $this->memberToken();
+        $session = $this->makeSession('cancelled_by_gym');
+
+        $this->withToken($token)
+            ->postJson("/api/v1/member/sessions/{$session->id}/book")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'SESSION_CANCELLED');
+    }
+
+    public function test_book_nonexistent_session_returns_404(): void
+    {
+        [$user, $token] = $this->memberToken();
+
+        $this->withToken($token)
+            ->postJson('/api/v1/member/sessions/99999/book')
+            ->assertStatus(404);
+    }
 }

@@ -287,9 +287,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.45,
     shadowRadius: 16,
     elevation: 8,
-    userSelect: 'none',
-    cursor: 'pointer',
-  } as any,
+    ...(Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'pointer' } as any) : {}),
+  },
   progressFill: {
     position: 'absolute',
     left: 0,
@@ -333,7 +332,6 @@ const styles = StyleSheet.create({
     elevation: 6,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.85)',
-    userSelect: 'none',
-    cursor: 'grab',
-  } as any,
+    ...(Platform.OS === 'web' ? ({ userSelect: 'none', cursor: 'grab' } as any) : {}),
+  },
 });

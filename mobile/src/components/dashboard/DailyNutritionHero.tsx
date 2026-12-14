@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight } from '../icons';
 import { PercentRing } from '../PercentRing';
 import { typography, spacing } from '../../theme';
@@ -7,7 +8,13 @@ import { typography, spacing } from '../../theme';
 interface DailyNutritionHeroProps {
   nutritionConsumed: number;
   nutritionTarget: number;
-  nutritionPercentage: number;
+  nutritionPercentage?: number;
+  proteinConsumed?: number;
+  proteinTarget?: number;
+  carbsConsumed?: number;
+  carbsTarget?: number;
+  fatConsumed?: number;
+  fatTarget?: number;
   onViewDetails: () => void;
 }
 
@@ -17,93 +24,125 @@ export const DailyNutritionHero: React.FC<DailyNutritionHeroProps> = ({
   nutritionPercentage,
   onViewDetails,
 }) => {
-  const caloriesLeft = Math.max(0, nutritionTarget - nutritionConsumed);
+  const hasTarget = nutritionTarget > 0;
+  const isOverCalories = hasTarget && nutritionConsumed > nutritionTarget;
+  const caloriesLeft = hasTarget ? Math.max(0, nutritionTarget - nutritionConsumed) : 0;
+  const caloriesOver = isOverCalories ? nutritionConsumed - nutritionTarget : 0;
+
+  // When over calories, complete the ring at 100% in red
+  const pct = isOverCalories
+    ? 100
+    : (nutritionPercentage ?? (hasTarget ? Math.min(100, Math.round((nutritionConsumed / nutritionTarget) * 100)) : 0));
+
+  // Dynamic colors: Clean solid White normally, Red when over calorie budget (no glowing effects)
+  const ringColor = isOverCalories ? '#FF453A' : '#FFFFFF';
+  const trackColor = isOverCalories ? 'rgba(255, 69, 58, 0.28)' : 'rgba(255, 255, 255, 0.24)';
 
   return (
-    <View style={styles.nutritionCard}>
-      {/* Left Side: Ring showing calories remaining */}
-      <View style={styles.nutritionRingWrapper}>
-        <PercentRing
-          percentage={nutritionPercentage}
-          size={130}
-          strokeWidth={10}
-          showPercentageText={false}
-          color="#30D158"
-          trackColor="rgba(48, 209, 88, 0.15)"
-          textColor="#FFFFFF"
-        />
-        {/* Overlay: remaining calories + LEFT label */}
-        <View style={styles.nutritionRingOverlay}>
-          <Text style={styles.nutritionRingCalories}>
-            {caloriesLeft.toLocaleString()}
-          </Text>
-          <Text style={styles.nutritionRingLabel}>LEFT</Text>
-        </View>
-      </View>
-
-      {/* Right Side: Title, stats, white View Details button */}
-      <View style={styles.nutritionRightContent}>
-        <Text style={styles.nutritionTitle}>Daily Nutrition</Text>
-
-        <View style={styles.nutritionStatsList}>
-          <View style={styles.nutritionStatRow}>
-            <Text style={styles.nutritionStatLabel}>Consumed:</Text>
-            <Text style={styles.nutritionStatValue}>
-              {nutritionConsumed === 0 ? '0 cal' : `${nutritionConsumed.toLocaleString()} cal`}
+    <View style={styles.cardShadowWrap}>
+      <LinearGradient
+        colors={['#8A63E7', '#A590EA']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.nutritionCard}
+      >
+        {/* Left Side: Circular Ring showing remaining / overage calories */}
+        <View style={styles.nutritionRingWrapper}>
+          <PercentRing
+            percentage={pct}
+            size={128}
+            strokeWidth={10}
+            showPercentageText={false}
+            color={ringColor}
+            trackColor={trackColor}
+            textColor="#FFFFFF"
+          />
+          {/* Overlay: remaining or over calories + label */}
+          <View style={styles.nutritionRingOverlay}>
+            <Text
+              style={[
+                styles.nutritionRingCalories,
+                isOverCalories && styles.nutritionRingCaloriesOver,
+              ]}
+            >
+              {hasTarget
+                ? (isOverCalories ? `+${caloriesOver.toLocaleString()}` : caloriesLeft.toLocaleString())
+                : '--'}
+            </Text>
+            <Text
+              style={[
+                styles.nutritionRingLabel,
+                isOverCalories && styles.nutritionRingLabelOver,
+              ]}
+            >
+              {hasTarget
+                ? (isOverCalories ? 'CAL OVER' : 'CAL LEFT')
+                : 'NO GOAL'}
             </Text>
           </View>
-          <View style={styles.nutritionStatRow}>
-            <Text style={styles.nutritionStatLabel}>Intake:</Text>
-            <Text style={styles.nutritionStatValue}>
-              {nutritionTarget.toLocaleString()} cal
-            </Text>
-          </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.nutritionDetailsBtn}
-          onPress={onViewDetails}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="View Daily Nutrition Details"
-        >
-          <Text style={styles.nutritionDetailsBtnText}>View Details</Text>
-          <ChevronRight size={14} color="#000000" strokeWidth={2.5} />
-        </TouchableOpacity>
-      </View>
+        {/* Right Side: Title, stats, Crisp White View Details button */}
+        <View style={styles.nutritionRightContent}>
+          <Text style={styles.nutritionTitle}>Daily Nutrition</Text>
+
+          <View style={styles.nutritionStatsList}>
+            <View style={styles.nutritionStatRow}>
+              <Text style={styles.nutritionStatLabel}>Consumed:</Text>
+              <Text style={styles.nutritionStatValue}>
+                {nutritionConsumed === 0 ? '0 cal' : `${nutritionConsumed.toLocaleString()} cal`}
+              </Text>
+            </View>
+            <View style={styles.nutritionStatRow}>
+              <Text style={styles.nutritionStatLabel}>Intake:</Text>
+              <Text style={styles.nutritionStatValue}>
+                {hasTarget ? `${nutritionTarget.toLocaleString()} cal` : '--'}
+              </Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.nutritionDetailsBtn}
+            onPress={onViewDetails}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="View Daily Nutrition Details"
+          >
+            <Text style={styles.nutritionDetailsBtnText}>View Details</Text>
+            <ChevronRight size={13} color="#6D28D9" strokeWidth={2.5} />
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  nutritionCard: {
-    flexDirection: 'row',
-    backgroundColor: Platform.OS === 'web' ? 'rgba(14, 14, 18, 0.65)' : 'rgba(16, 16, 22, 0.78)',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    paddingVertical: 28,
-    paddingHorizontal: 22,
-    alignItems: 'center',
+  cardShadowWrap: {
+    borderRadius: 22,
     marginBottom: spacing.lg,
-    gap: 20,
-    minHeight: 160,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
-    elevation: 8,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(20px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(190%)',
-        } as any)
-      : {}),
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  nutritionCard: {
+    position: 'relative',
+    flexDirection: 'row',
+    borderRadius: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    minHeight: 160,
+    overflow: 'hidden',
+    gap: 20,
   },
   nutritionRingWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+    zIndex: 2,
   },
   nutritionRingOverlay: {
     position: 'absolute',
@@ -112,27 +151,34 @@ const styles = StyleSheet.create({
   },
   nutritionRingCalories: {
     fontFamily: typography.fonts.headingBold,
-    fontSize: 30,
-    fontWeight: '700',
+    fontSize: 26,
+    fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: -1,
-    lineHeight: 34,
+    letterSpacing: -0.8,
+    lineHeight: 30,
     textAlign: 'center',
+  },
+  nutritionRingCaloriesOver: {
+    color: '#FF453A',
   },
   nutritionRingLabel: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#8E8E93',
-    letterSpacing: 1.5,
-    marginTop: 3,
+    fontSize: 10,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.90)',
+    letterSpacing: 1.2,
+    marginTop: 2,
     textAlign: 'center',
+  },
+  nutritionRingLabelOver: {
+    color: '#FF453A',
   },
   nutritionRightContent: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'flex-start',
-    paddingLeft: 10,
+    paddingLeft: 4,
+    zIndex: 2,
   },
   nutritionTitle: {
     fontFamily: typography.fonts.headingBold,
@@ -154,14 +200,14 @@ const styles = StyleSheet.create({
   nutritionStatLabel: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 13,
-    color: '#8E8E93',
-    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.88)',
+    fontWeight: '500',
   },
   nutritionStatValue: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 13,
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   nutritionDetailsBtn: {
     flexDirection: 'row',
@@ -173,16 +219,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     gap: 4,
-    shadowColor: '#FFFFFF',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
     elevation: 3,
   },
   nutritionDetailsBtnText: {
     fontFamily: Platform.OS === 'ios' ? 'System' : 'Roboto',
     fontSize: 13,
     fontWeight: '700',
-    color: '#000000',
+    color: '#6D28D9',
   },
 });

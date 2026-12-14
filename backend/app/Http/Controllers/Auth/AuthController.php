@@ -41,13 +41,75 @@ class AuthController extends Controller
         return response()->json([
             'token' => $token,
             'user'  => [
+                'id'                   => $user->id,
+                'name'                 => $user->name,
+                'role'                 => $user->role,
+                'email'                => $user->email,
+                'photo_url'            => $user->photo_url,
+                'is_profile_completed' => (bool) $user->is_profile_completed,
+                'gender'               => $user->gender,
+                'birthdate'            => $user->birthdate ? $user->birthdate->format('Y-m-d') : null,
+                'height_cm'            => $user->height_cm !== null ? (float) $user->height_cm : null,
+                'weight_kg'            => $user->weight_kg !== null ? (float) $user->weight_kg : null,
+                'body_type'            => $user->body_type,
+                'fitness_level'        => $user->fitness_level,
+                'fitness_goal'         => $user->fitness_goal,
+                'training_type'        => $user->training_type,
+                'days_per_week'        => $user->days_per_week ? (int) $user->days_per_week : null,
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/v1/auth/register
+     * Member self-service account registration
+     */
+    public function register(Request $request): JsonResponse
+    {
+        $request->validate([
+            'email'    => ['required', 'email', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:6'],
+            'name'     => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $name = $request->name ?: explode('@', $request->email)[0];
+
+        $user = User::create([
+            'name'                 => $name,
+            'email'                => $request->email,
+            'password'             => Hash::make($request->password),
+            'role'                 => 'member',
+            'must_change_password' => false,
+            'email_verified_at'    => now(),
+        ]);
+
+        Membership::create([
+            'user_id'     => $user->id,
+            'external_id' => 'mem_' . Str::random(10),
+            'tier'        => 'Standard Access',
+            'status'      => 'active',
+            'expires_at'  => now()->addYear(),
+        ]);
+
+        MemberPreference::create([
+            'user_id'             => $user->id,
+            'workout_type'        => 'full-body',
+            'intensity'           => 'moderate',
+            'weekly_workout_goal' => 3,
+        ]);
+
+        $token = $user->createToken('mobile-app')->plainTextToken;
+
+        return response()->json([
+            'token' => $token,
+            'user'  => [
                 'id'        => $user->id,
                 'name'      => $user->name,
                 'role'      => $user->role,
                 'email'     => $user->email,
                 'photo_url' => $user->photo_url,
             ],
-        ]);
+        ], 201);
     }
 
     /**
@@ -70,10 +132,10 @@ class AuthController extends Controller
         $googleId = $request->google_id;
         $photoUrl = $request->photo_url;
 
-        // 1. Verify id_token with Google tokeninfo endpoint if provided
-        if ($request->filled('id_token')) {
+        // 1. Verify id_token with Google tokeninfo endpoint only if email or google_id is missing
+        if ($request->filled('id_token') && (! $email || ! $googleId)) {
             try {
-                $response = Http::timeout(5)->get('https://oauth2.googleapis.com/tokeninfo', [
+                $response = Http::timeout(3)->connectTimeout(2)->get('https://oauth2.googleapis.com/tokeninfo', [
                     'id_token' => $request->id_token,
                 ]);
 
@@ -89,10 +151,10 @@ class AuthController extends Controller
             }
         }
 
-        // 2. Verify access_token with Google userinfo endpoint if provided and email not yet set
+        // 2. Verify access_token with Google userinfo endpoint if provided and email or google_id still not set
         if ($request->filled('access_token') && (! $email || ! $googleId)) {
             try {
-                $response = Http::timeout(5)
+                $response = Http::timeout(3)->connectTimeout(2)
                     ->withToken($request->access_token)
                     ->get('https://www.googleapis.com/oauth2/v3/userinfo');
 
@@ -170,11 +232,21 @@ class AuthController extends Controller
         return response()->json([
             'token' => $token,
             'user'  => [
-                'id'        => $user->id,
-                'name'      => $user->name,
-                'role'      => $user->role,
-                'email'     => $user->email,
-                'photo_url' => $user->photo_url,
+                'id'                   => $user->id,
+                'name'                 => $user->name,
+                'role'                 => $user->role,
+                'email'                => $user->email,
+                'photo_url'            => $user->photo_url,
+                'is_profile_completed' => (bool) $user->is_profile_completed,
+                'gender'               => $user->gender,
+                'birthdate'            => $user->birthdate ? $user->birthdate->format('Y-m-d') : null,
+                'height_cm'            => $user->height_cm !== null ? (float) $user->height_cm : null,
+                'weight_kg'            => $user->weight_kg !== null ? (float) $user->weight_kg : null,
+                'body_type'            => $user->body_type,
+                'fitness_level'        => $user->fitness_level,
+                'fitness_goal'         => $user->fitness_goal,
+                'training_type'        => $user->training_type,
+                'days_per_week'        => $user->days_per_week ? (int) $user->days_per_week : null,
             ],
         ]);
     }

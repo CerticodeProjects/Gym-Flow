@@ -71,11 +71,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
             triggerHaptic();
             onNavigateWorkout();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Workout quick action"
         >
-          <Dumbbell size={26} color="#FF453A" style={styles.quickActionIcon} />
+          <Dumbbell size={26} color={colors.orange} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>Workout</Text>
           <Text style={styles.quickActionSubtitle}>Routines</Text>
         </TouchableOpacity>
@@ -87,11 +87,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
             triggerHaptic();
             onNavigateMyPlan();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="My Plan quick action"
         >
-          <CalendarIcon size={26} color="#FF2D55" style={styles.quickActionIcon} />
+          <CalendarIcon size={26} color={colors.warningAmber} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>My Plan</Text>
           <Text style={styles.quickActionSubtitle}>Schedule</Text>
         </TouchableOpacity>
@@ -103,11 +103,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
             triggerHaptic();
             onNavigateProgress();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Progress quick action"
         >
-          <TrendingUp size={26} color="#FF9500" style={styles.quickActionIcon} />
+          <TrendingUp size={26} color={colors.coral} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>Progress</Text>
           <Text style={styles.quickActionSubtitle}>Analytics</Text>
         </TouchableOpacity>
@@ -116,11 +116,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
         <TouchableOpacity
           style={styles.quickActionCard}
           onPress={handleWaterPress}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Water Tracker quick action"
         >
-          <Droplets size={26} color="#00E5FF" style={styles.quickActionIcon} />
+          <Droplets size={26} color={colors.cyan} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>Water</Text>
           <Text style={styles.quickActionSubtitle}>Tracker</Text>
         </TouchableOpacity>
@@ -129,11 +129,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
         <TouchableOpacity
           style={styles.quickActionCard}
           onPress={handleNutritionPress}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="Nutrition quick action"
         >
-          <Salad size={26} color="#30D158" style={styles.quickActionIcon} />
+          <Salad size={26} color={colors.success} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>Nutrition</Text>
           <Text style={styles.quickActionSubtitle}>Log Food</Text>
         </TouchableOpacity>
@@ -145,11 +145,11 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
             triggerHaptic();
             onNavigateAiCoach();
           }}
-          activeOpacity={0.8}
+          activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityLabel="AI Coach quick action"
         >
-          <Sparkles size={26} color="#BF5AF2" style={styles.quickActionIcon} />
+          <Sparkles size={26} color={colors.purple} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>AI Coach</Text>
           <Text style={styles.quickActionSubtitle}>Assistant</Text>
         </TouchableOpacity>
@@ -182,28 +182,28 @@ const styles = StyleSheet.create({
     flexBasis: '30%',
     flexGrow: 1,
     flexShrink: 0,
-    backgroundColor: Platform.OS === 'web' ? 'rgba(14, 14, 18, 0.65)' : 'rgba(16, 16, 22, 0.78)',
+    backgroundColor: Platform.OS === 'web' ? 'rgba(28, 28, 36, 0.78)' : '#1C1C24',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 6,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 22,
+    paddingVertical: 18,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
     ...(Platform.OS === 'web'
       ? ({
-          backdropFilter: 'blur(20px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(190%)',
+          backdropFilter: 'blur(20px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(180%)',
         } as any)
       : {}),
   },
   quickActionIcon: {
-    marginBottom: 8,
+    marginBottom: 10,
   },
   quickActionTitle: {
     fontFamily: typography.fonts.headingBold,
@@ -211,18 +211,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
     textAlign: 'center',
-    textShadowColor: 'rgba(0, 0, 0, 0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+    letterSpacing: -0.2,
   },
   quickActionSubtitle: {
     fontFamily: typography.fonts.body,
     fontSize: 11,
-    color: 'rgba(255, 255, 255, 0.65)',
+    fontWeight: '400',
+    color: 'rgba(255, 255, 255, 0.52)',
     textAlign: 'center',
-    marginTop: 2,
-    textShadowColor: 'rgba(0, 0, 0, 0.85)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+    marginTop: 3,
+    letterSpacing: -0.1,
   },
 });

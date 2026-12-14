@@ -230,7 +230,7 @@ export class SyncRepository implements ISyncRepository {
 
   async getSessions(options: GetSessionsOptions = {}): Promise<Session[]> {
     const db = await this.getDb();
-    const { forceRefresh = false, from, to } = options;
+    const { forceRefresh = false, from, to, scope } = options;
 
     if (!forceRefresh) {
       try {
@@ -249,6 +249,7 @@ export class SyncRepository implements ISyncRepository {
       const params: Record<string, string> = {};
       if (from) params.from = from;
       if (to) params.to = to;
+      if (scope) params.scope = scope;
 
       const resp = await this.http.get('/api/v1/member/sessions', { params });
       const sessions: Session[] = Array.isArray(resp.data)
@@ -290,6 +291,52 @@ export class SyncRepository implements ISyncRepository {
       } catch {
         return [];
       }
+    }
+  }
+
+  async bookSession(sessionId: string): Promise<{ success: boolean; session?: Session; message?: string }> {
+    const db = await this.getDb();
+    try {
+      const resp = await this.http.post('/api/v1/member/sessions/' + sessionId + '/book');
+      const sessionData = resp.data?.session || resp.data;
+
+      try {
+        await db.runAsync(
+          "UPDATE Session SET status = 'scheduled', can_cancel = 1, is_cancelled = 0 WHERE id = ?",
+          [sessionId]
+        );
+      } catch {
+        // Ignore local db error
+      }
+
+      return {
+        success: true,
+        session: sessionData,
+        message: resp.data?.message || 'Session booked successfully.',
+      };
+    } catch {
+      await this.engine.enqueue({
+        entity_type: 'session_booking',
+        action: 'create',
+        endpoint: '/api/v1/member/sessions/' + sessionId + '/book',
+        method: 'POST',
+        payload: { session_id: sessionId },
+        idempotency_key: 'book_' + sessionId + '_' + Date.now(),
+      });
+
+      try {
+        await db.runAsync(
+          "UPDATE Session SET status = 'scheduled', can_cancel = 1, is_cancelled = 0 WHERE id = ?",
+          [sessionId]
+        );
+      } catch {
+        // Ignore local db error
+      }
+
+      return {
+        success: true,
+        message: 'Session reservation queued offline.',
+      };
     }
   }
 
@@ -344,7 +391,7 @@ export class SyncRepository implements ISyncRepository {
       try {
         const db = await this.getDb();
         const rows = await db.getAllAsync<any>(
-          'SELECT * FROM ProgressEntry ORDER BY completed_at DESC'
+          "SELECT * FROM ProgressEntry WHERE id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') AND id NOT LIKE 'seed-%' ORDER BY completed_at DESC"
         );
         if (rows.length > 0) {
           const allHistory = rows.map(rowToProgressEntry);
@@ -429,6 +476,11 @@ export class SyncRepository implements ISyncRepository {
       // Cache individual progress entries
       try {
         const db = await this.getDb();
+        try {
+          await db.runAsync(
+            `DELETE FROM ProgressEntry WHERE id IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') OR id LIKE 'seed-%'`
+          );
+        } catch {}
         for (const entry of data.history) {
           try {
             await db.runAsync(

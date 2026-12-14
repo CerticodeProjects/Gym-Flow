@@ -105,7 +105,18 @@ export type SFSymbolName =
   | 'bookmark'
   | 'list.bullet'
   | 'chevron.left.forwardslash.chevron.right'
-  | 'note.text';
+  | 'note.text'
+  | 'eye'
+  | 'eye.fill'
+  | 'eye.slash'
+  | 'eye.slash.fill'
+  | 'faceid'
+  | 'touchid'
+  | 'stop.fill'
+  | 'stop'
+  | 'stop.circle.fill'
+  | 'square.fill'
+  | 'square';
 
 export interface SFSymbolProps {
   name?: SFSymbolName | string;

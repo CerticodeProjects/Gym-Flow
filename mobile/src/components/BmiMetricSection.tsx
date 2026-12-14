@@ -19,59 +19,67 @@ interface BmiMetricSectionProps {
 
 export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated }) => {
   const user = useAuthStore((state) => state.user);
-  const [height, setHeight] = useState<number>(() => {
-    return user?.height_cm && user.height_cm > 0 ? user.height_cm : 157;
+  const updateUser = useAuthStore((state) => state.updateUser);
+  const repo = getSyncRepository();
+
+  const [height, setHeight] = useState<number | null>(() => {
+    return user?.height_cm && user.height_cm > 0 ? user.height_cm : null;
   });
-  const [weight, setWeight] = useState<number>(() => {
-    return user?.weight_kg && user.weight_kg > 0 ? user.weight_kg : 62;
+  const [weight, setWeight] = useState<number | null>(() => {
+    return user?.weight_kg && user.weight_kg > 0 ? user.weight_kg : null;
   });
 
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
-  const [inputHeight, setInputHeight] = useState(String(height));
-  const [inputWeight, setInputWeight] = useState(String(weight));
+  const [inputHeight, setInputHeight] = useState(height ? String(height) : '');
+  const [inputWeight, setInputWeight] = useState(weight ? String(weight) : '');
 
-  const repo = getSyncRepository();
-
-  // Load from repository on mount
+  // Load real biometric data from repository on mount
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const profile = await repo.getProfile().catch(() => null);
-        if (active && profile) {
-          if ((profile as any).height) {
-            const h = Number((profile as any).height);
-            if (h > 0) {
-              setHeight(h);
-              setInputHeight(String(h));
-            }
-          }
-          if ((profile as any).weight) {
-            const w = Number((profile as any).weight);
-            if (w > 0) {
-              setWeight(w);
-              setInputWeight(String(w));
-            }
-          }
+        const [profile, prefs] = await Promise.all([
+          typeof (repo as any).getProfile === 'function' ? (repo as any).getProfile().catch(() => null) : Promise.resolve(null),
+          repo.getPreferences().catch(() => null),
+        ]);
+        if (!active) return;
+
+        const realHeight =
+          (user?.height_cm && user.height_cm > 0 ? user.height_cm : null) ||
+          (profile?.height_cm && profile.height_cm > 0 ? profile.height_cm : null);
+
+        const realWeight =
+          (user?.weight_kg && user.weight_kg > 0 ? user.weight_kg : null) ||
+          (profile?.weight_kg && profile.weight_kg > 0 ? profile.weight_kg : null) ||
+          (user?.is_profile_completed && prefs?.weight_kg && prefs.weight_kg > 0 ? prefs.weight_kg : null);
+
+        if (realHeight) {
+          setHeight(realHeight);
+          setInputHeight(String(realHeight));
+        }
+        if (realWeight) {
+          setWeight(realWeight);
+          setInputWeight(String(realWeight));
         }
       } catch {
-        // Fallback to default
+        // Fallback
       }
     })();
     return () => {
       active = false;
     };
-  }, [repo]);
+  }, [repo, user?.height_cm, user?.weight_kg, user?.is_profile_completed]);
 
   // BMI Calculation
   const bmiValue = useMemo(() => {
-    if (!height || !weight || height <= 0) return 25.2;
+    if (!height || !weight || height <= 0 || weight <= 0) return null;
     const heightInMeters = height / 100;
     return parseFloat((weight / (heightInMeters * heightInMeters)).toFixed(1));
   }, [height, weight]);
 
   // BMI Category
   const bmiCategory = useMemo(() => {
+    if (bmiValue === null) return null;
     if (bmiValue < 18.5) return 'underweight';
     if (bmiValue < 25.0) return 'normal';
     if (bmiValue < 30.0) return 'overweight';
@@ -80,6 +88,7 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
 
   // Track position percentage (0% to 100%)
   const bmiSliderPercent = useMemo(() => {
+    if (bmiValue === null) return 0;
     if (bmiValue < 18.5) {
       const val = Math.max(14, Math.min(18.5, bmiValue));
       return ((val - 14) / (18.5 - 14)) * 23 + 2;
@@ -95,7 +104,7 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
   }, [bmiValue]);
 
   // Save updated measurements
-  const handleSaveMeasurements = useCallback(() => {
+  const handleSaveMeasurements = useCallback(async () => {
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {}
@@ -116,8 +125,29 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
     }
 
     setIsEditModalVisible(false);
-    onUpdated?.(updatedH, updatedW);
-  }, [inputHeight, inputWeight, height, weight, onUpdated]);
+    if (updatedH !== null && updatedW !== null) {
+      onUpdated?.(updatedH, updatedW);
+    }
+
+    // Persist changes across profile, preferences, and auth store
+    try {
+      await Promise.all([
+        repo.updateProfile({
+          ...(updatedH !== null ? { height_cm: updatedH } : {}),
+          ...(updatedW !== null ? { weight_kg: updatedW } : {}),
+        }),
+        repo.updatePreferences({
+          ...(updatedW !== null ? { weight_kg: updatedW } : {}),
+        }),
+        updateUser({
+          ...(updatedH !== null ? { height_cm: updatedH } : {}),
+          ...(updatedW !== null ? { weight_kg: updatedW } : {}),
+        }),
+      ]);
+    } catch {
+      // Offline fallback
+    }
+  }, [inputHeight, inputWeight, height, weight, onUpdated, repo, updateUser]);
 
   return (
     <View style={styles.container}>
@@ -126,14 +156,14 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
         {/* Height Card */}
         <View style={styles.metricCard}>
           <Text style={styles.metricLabel}>HEIGHT</Text>
-          <Text style={styles.metricValue}>{Math.round(height)}</Text>
+          <Text style={styles.metricValue}>{height ? Math.round(height) : '--'}</Text>
           <Text style={styles.metricUnit}>cm</Text>
         </View>
 
         {/* Weight Card */}
         <View style={styles.metricCard}>
           <Text style={styles.metricLabel}>WEIGHT</Text>
-          <Text style={styles.metricValue}>{Math.round(weight)}</Text>
+          <Text style={styles.metricValue}>{weight ? Math.round(weight) : '--'}</Text>
           <Text style={styles.metricUnit}>kg</Text>
         </View>
 
@@ -152,9 +182,9 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
         >
           <View style={styles.bmiHeaderRow}>
             <Text style={styles.metricLabel}>BMI</Text>
-            <SquarePen size={14} color={colors.textSecondary} />
+            <SquarePen size={14} color="#A28BEA" />
           </View>
-          <Text style={styles.bmiValue}>{bmiValue.toFixed(1)}</Text>
+          <Text style={styles.bmiValue}>{bmiValue !== null ? bmiValue.toFixed(1) : '--'}</Text>
         </TouchableOpacity>
       </View>
 
@@ -162,19 +192,23 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
       <View style={styles.bmiSliderSection}>
         {/* Continuous Track */}
         <View style={styles.sliderTrack}>
-          <View
-            style={[
-              styles.sliderFilledTrack,
-              { width: `${Math.min(100, Math.max(4, bmiSliderPercent))}%` },
-            ]}
-          />
-          {/* Indicator Thumb */}
-          <View
-            style={[
-              styles.sliderThumb,
-              { left: `${Math.min(96, Math.max(2, bmiSliderPercent))}%` },
-            ]}
-          />
+          {bmiValue !== null && (
+            <>
+              <View
+                style={[
+                  styles.sliderFilledTrack,
+                  { width: `${Math.min(100, Math.max(4, bmiSliderPercent))}%` },
+                ]}
+              />
+              {/* Indicator Thumb */}
+              <View
+                style={[
+                  styles.sliderThumb,
+                  { left: `${Math.min(96, Math.max(2, bmiSliderPercent))}%` },
+                ]}
+              />
+            </>
+          )}
         </View>
 
         {/* Category Labels */}
@@ -229,7 +263,7 @@ export const BmiMetricSection: React.FC<BmiMetricSectionProps> = ({ onUpdated })
                 onPress={() => setIsEditModalVisible(false)}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <X size={20} color="#8E8E8E" />
+                <X size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -343,20 +377,24 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     borderRadius: 2,
+    shadowColor: '#A28BEA',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
   },
   sliderThumb: {
     position: 'absolute',
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     top: -5,
     marginLeft: -7,
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.7,
+    shadowColor: '#A28BEA',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
     shadowRadius: 6,
     elevation: 4,
   },
@@ -371,7 +409,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.4)',
   },
   categoryLabelActive: {
-    color: '#FFFFFF',
+    color: '#A28BEA',
     fontFamily: typography.fonts.headingBold,
     fontWeight: '700',
   },
@@ -429,21 +467,21 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.headingBold,
   },
   modalSaveButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#FFFFFF',
+    shadowColor: '#A28BEA',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 4,
   },
   modalSaveButtonText: {
     fontSize: 14,
     fontFamily: typography.fonts.headingBold,
-    color: '#000000',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
 });

@@ -16,10 +16,15 @@ class SessionsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user  = $request->user();
-        $query = GymSession::with(['trainer', 'workout'])
-            ->whereHas('bookings', fn ($q) => $q->where('user_id', $user->id)
-                ->whereIn('status', ['booked']))
+        $scope = $request->query('scope', 'all');
+
+        $query = GymSession::with(['trainer', 'workout', 'bookings'])
             ->orderBy('starts_at');
+
+        if ($scope === 'booked') {
+            $query->whereHas('bookings', fn ($q) => $q->where('user_id', $user->id)
+                ->whereIn('status', ['booked']));
+        }
 
         if ($request->filled('from') || $request->filled('start_date')) {
             $from = $request->filled('from') ? $request->from : $request->start_date;
@@ -35,26 +40,87 @@ class SessionsController extends Controller
 
         $data = $sessions->map(function (GymSession $s) use ($user) {
             $booking = $s->bookings->where('user_id', $user->id)->first();
+            $isBooked = $booking && $booking->status === 'booked';
 
             return [
-                'id'         => (string) $s->id,
-                'workout_id' => $s->workout_id ? (string) $s->workout_id : null,
-                'title'      => $s->title,
-                'trainer'    => $s->trainer ? [
+                'id'           => (string) $s->id,
+                'workout_id'   => $s->workout_id ? (string) $s->workout_id : null,
+                'title'        => $s->title,
+                'trainer'      => $s->trainer ? [
                     'id'   => (string) $s->trainer->id,
                     'name' => $s->trainer->name,
                 ] : null,
-                'location'   => $s->location,
-                'starts_at'  => $s->starts_at->toIso8601String(),
-                'ends_at'    => $s->ends_at->toIso8601String(),
-                'status'     => $s->status,
-                'can_cancel' => $booking && $booking->status === 'booked'
-                    && $s->status === 'scheduled',
-                'checked_in' => $booking && $booking->checked_in,
+                'location'     => $s->location,
+                'starts_at'    => $s->starts_at->toIso8601String(),
+                'ends_at'      => $s->ends_at->toIso8601String(),
+                'status'       => $s->status,
+                'can_cancel'   => (bool) ($isBooked && $s->status === 'scheduled'),
+                'checked_in'   => (bool) ($booking && $booking->checked_in),
+                'is_booked'    => (bool) $isBooked,
+                'capacity'     => 20,
+                'booked_count' => $s->bookings->where('status', 'booked')->count(),
             ];
         });
 
         return response()->json(['data' => $data]);
+    }
+
+    /**
+     * POST /api/v1/member/sessions/{id}/book
+     */
+    public function book(Request $request, string $id): JsonResponse
+    {
+        $user    = $request->user();
+        $session = GymSession::with(['trainer', 'workout'])->find($id);
+
+        if (! $session) {
+            return response()->json(['message' => 'Session not found'], 404);
+        }
+
+        if (in_array($session->status, ['cancelled', 'cancelled_by_gym'], true)) {
+            return response()->json([
+                'error'   => 'conflict',
+                'code'    => 'SESSION_CANCELLED',
+                'message' => 'This session has been cancelled by the gym.',
+            ], 409);
+        }
+
+        $booking = SessionBooking::where('user_id', $user->id)
+            ->where('gym_session_id', $session->id)
+            ->first();
+
+        if ($booking && $booking->status === 'booked') {
+            return response()->json([
+                'message'    => 'You are already booked for this session.',
+                'id'         => (string) $session->id,
+                'status'     => $session->status,
+                'is_booked'  => true,
+                'can_cancel' => true,
+            ]);
+        }
+
+        if ($booking) {
+            $booking->update([
+                'status'        => 'booked',
+                'cancel_reason' => null,
+            ]);
+        } else {
+            SessionBooking::create([
+                'user_id'        => $user->id,
+                'gym_session_id' => $session->id,
+                'status'         => 'booked',
+                'checked_in'     => false,
+            ]);
+        }
+
+        return response()->json([
+            'id'         => (string) $session->id,
+            'title'      => $session->title,
+            'status'     => $session->status,
+            'is_booked'  => true,
+            'can_cancel' => true,
+            'message'    => 'Session booked successfully.',
+        ], 200);
     }
 
     /**

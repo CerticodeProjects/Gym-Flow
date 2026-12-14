@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet, Image, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 
 import { initMocks } from './src/api/msw';
+import { hydrateApiBaseUrl } from './src/api/client';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { colors } from './src/theme';
 
@@ -20,48 +22,60 @@ const queryClient = new QueryClient({
 
 export default function App() {
   const [fontsLoaded] = useFonts({
-    // SF Pro (San Francisco Pro - Apple company typography)
-    'SF-Pro-Display-Regular': require('./assets/fonts/SF-Pro-Display-Regular.otf'),
-    'SF-Pro-Display-Medium': require('./assets/fonts/SF-Pro-Display-Medium.otf'),
-    'SF-Pro-Display-Semibold': require('./assets/fonts/SF-Pro-Display-Semibold.otf'),
-    'SF-Pro-Display-Bold': require('./assets/fonts/SF-Pro-Display-Bold.otf'),
-    'SF-Pro-Display-Black': require('./assets/fonts/SF-Pro-Display-Black.otf'),
-    'SF-Pro-Text-Regular': require('./assets/fonts/SF-Pro-Text-Regular.otf'),
+    // Manrope Typography (Matching GymFlow Website Design System)
+    'Manrope-Regular': require('./assets/fonts/Manrope_400Regular.ttf'),
+    'Manrope-Medium': require('./assets/fonts/Manrope_500Medium.ttf'),
+    'Manrope-SemiBold': require('./assets/fonts/Manrope_600SemiBold.ttf'),
+    'Manrope-Bold': require('./assets/fonts/Manrope_700Bold.ttf'),
+    'Manrope-ExtraBold': require('./assets/fonts/Manrope_800ExtraBold.ttf'),
 
-    'SF Pro Display': require('./assets/fonts/SF-Pro-Display-Regular.otf'),
-    'SF Pro Text': require('./assets/fonts/SF-Pro-Text-Regular.otf'),
+    Manrope_400Regular: require('./assets/fonts/Manrope_400Regular.ttf'),
+    Manrope_500Medium: require('./assets/fonts/Manrope_500Medium.ttf'),
+    Manrope_600SemiBold: require('./assets/fonts/Manrope_600SemiBold.ttf'),
+    Manrope_700Bold: require('./assets/fonts/Manrope_700Bold.ttf'),
+    Manrope_800ExtraBold: require('./assets/fonts/Manrope_800ExtraBold.ttf'),
+    Manrope: require('./assets/fonts/Manrope_400Regular.ttf'),
 
-    // Aliases to ensure every existing component instantly renders in SF Pro
-    Archivo_400Regular: require('./assets/fonts/SF-Pro-Display-Regular.otf'),
-    Archivo_500Medium: require('./assets/fonts/SF-Pro-Display-Medium.otf'),
-    Archivo_600SemiBold: require('./assets/fonts/SF-Pro-Display-Semibold.otf'),
-    Archivo_700Bold: require('./assets/fonts/SF-Pro-Display-Bold.otf'),
-    Archivo_800ExtraBold: require('./assets/fonts/SF-Pro-Display-Black.otf'),
-    Archivo_900Black: require('./assets/fonts/SF-Pro-Display-Black.otf'),
-    'Archivo-Bold': require('./assets/fonts/SF-Pro-Display-Bold.otf'),
-    'Archivo-Black': require('./assets/fonts/SF-Pro-Display-Black.otf'),
+    // Aliases to ensure every existing component instantly renders in Manrope
+    'SF-Pro-Display-Regular': require('./assets/fonts/Manrope_400Regular.ttf'),
+    'SF-Pro-Display-Medium': require('./assets/fonts/Manrope_500Medium.ttf'),
+    'SF-Pro-Display-Semibold': require('./assets/fonts/Manrope_600SemiBold.ttf'),
+    'SF-Pro-Display-Bold': require('./assets/fonts/Manrope_700Bold.ttf'),
+    'SF-Pro-Display-Black': require('./assets/fonts/Manrope_800ExtraBold.ttf'),
+    'SF-Pro-Text-Regular': require('./assets/fonts/Manrope_400Regular.ttf'),
+    'SF Pro Display': require('./assets/fonts/Manrope_400Regular.ttf'),
+    'SF Pro Text': require('./assets/fonts/Manrope_400Regular.ttf'),
+
+    Archivo_400Regular: require('./assets/fonts/Manrope_400Regular.ttf'),
+    Archivo_500Medium: require('./assets/fonts/Manrope_500Medium.ttf'),
+    Archivo_600SemiBold: require('./assets/fonts/Manrope_600SemiBold.ttf'),
+    Archivo_700Bold: require('./assets/fonts/Manrope_700Bold.ttf'),
+    Archivo_800ExtraBold: require('./assets/fonts/Manrope_800ExtraBold.ttf'),
+    Archivo_900Black: require('./assets/fonts/Manrope_800ExtraBold.ttf'),
+    'Archivo-Bold': require('./assets/fonts/Manrope_700Bold.ttf'),
+    'Archivo-Black': require('./assets/fonts/Manrope_800ExtraBold.ttf'),
   });
 
   const [isFontReady, setIsFontReady] = useState(Platform.OS !== 'web');
 
   useEffect(() => {
-    initMocks();
+    void hydrateApiBaseUrl();
+    void initMocks();
   }, []);
 
   useEffect(() => {
     if (!fontsLoaded) return;
 
     if (Platform.OS === 'web' && typeof document !== 'undefined' && 'fonts' in document) {
-      // Ensure browser font engine has fully loaded and cached the font faces
+      // Ensure browser font engine has fully loaded and cached the Manrope font faces
       Promise.all([
         document.fonts.ready,
-        document.fonts.load('16px "SF-Pro-Display-Regular"'),
-        document.fonts.load('16px "SF-Pro-Display-Medium"'),
-        document.fonts.load('16px "SF-Pro-Display-Semibold"'),
-        document.fonts.load('16px "SF-Pro-Display-Bold"'),
-        document.fonts.load('16px "SF-Pro-Display-Black"'),
-        document.fonts.load('16px "SF-Pro-Text-Regular"'),
-        document.fonts.load('16px "SF Pro Display"'),
+        document.fonts.load('16px "Manrope-Regular"'),
+        document.fonts.load('16px "Manrope-Medium"'),
+        document.fonts.load('16px "Manrope-SemiBold"'),
+        document.fonts.load('16px "Manrope-Bold"'),
+        document.fonts.load('16px "Manrope-ExtraBold"'),
+        document.fonts.load('16px "Manrope"'),
       ])
         .then(() => {
           setIsFontReady(true);
@@ -93,12 +107,14 @@ export default function App() {
   }
 
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <StatusBar style="light" />
-        <RootNavigator />
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

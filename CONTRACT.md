@@ -29,6 +29,7 @@ The application's local SQLite store has been extended with the following entiti
 - `content`: TEXT NOT NULL
 - `timestamp`: TEXT NOT NULL
 - `session_id`: TEXT NOT NULL
+- `user_id`: TEXT
 
 ### `Preferences` (Extended)
 - `weight_kg`: REAL

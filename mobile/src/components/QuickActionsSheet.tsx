@@ -32,7 +32,7 @@ type QuickActionsSheetProps = {
 interface ActionItem {
   id: string;
   label: string;
-  icon: React.FC<{ color: string; size: number }>;
+  icon: React.FC<{ color: string; size: number; strokeWidth?: number }>;
   screen: string;
   params?: any;
 }
@@ -41,7 +41,13 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
   const user = useAuthStore((state) => state.user);
-  const isProfileComplete = Boolean(user?.is_profile_completed);
+  const isProfileComplete = Boolean(
+    user?.is_profile_completed &&
+    user?.height_cm &&
+    user.height_cm > 0 &&
+    user?.weight_kg &&
+    user.weight_kg > 0
+  );
 
   // Entrance pop & fade animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -116,7 +122,7 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
         activeOpacity={0.82}
       >
         <View style={styles.actionCircle}>
-          <IconComponent color="#0A0A0A" size={24} />
+          <IconComponent color="#FFFFFF" size={24} strokeWidth={2.2} />
         </View>
         <Text style={styles.actionLabel} numberOfLines={1}>
           {item.label}
@@ -157,7 +163,7 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
               accessibilityRole="button"
               accessibilityLabel="Close navigation overlay"
             >
-              <X color="#0A0A0A" size={20} strokeWidth={2.5} />
+              <X color="#FFFFFF" size={20} strokeWidth={2.5} />
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -207,13 +213,13 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     borderRadius: 29,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#A28BEA',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
     elevation: 6,
   },
   actionLabel: {
@@ -235,10 +241,10 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#A28BEA',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
+    shadowColor: '#A28BEA',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.35,
     shadowRadius: 6,

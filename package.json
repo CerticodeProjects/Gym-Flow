@@ -5,6 +5,8 @@
   "description": "GymFlow — Offline-First Member-Facing Fitness Companion",
   "scripts": {
     "backend": "cd backend && php artisan serve",
+    "website": "cd website && npm run dev",
+    "website:build": "cd website && npm run build",
     "mobile": "cd mobile && npm start",
     "mobile:web": "cd mobile && npm run web",
     "mobile:android": "cd mobile && npm run android",

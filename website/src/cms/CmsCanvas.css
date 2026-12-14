@@ -1,0 +1,284 @@
+/* ─── Canva-Style Live Visual Canvas Editing Chrome (Editor Mode Only) ─── */
+body.cms-editor-canvas-body {
+  cursor: default !important;
+  user-select: none;
+  scrollbar-width: thin;
+  scrollbar-color: #27272a #09090b;
+}
+
+body.cms-editor-canvas-body::-webkit-scrollbar,
+html:has(body.cms-editor-canvas-body)::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+body.cms-editor-canvas-body::-webkit-scrollbar-track,
+html:has(body.cms-editor-canvas-body)::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+body.cms-editor-canvas-body::-webkit-scrollbar-thumb,
+html:has(body.cms-editor-canvas-body)::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+}
+
+body.cms-editor-canvas-body::-webkit-scrollbar-thumb:hover,
+html:has(body.cms-editor-canvas-body)::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Allow direct click-through to editable food photo inside iPhone scanner frame */
+body.cms-editor-canvas-body .scanner-header,
+body.cms-editor-canvas-body .scanner-frame-overlay,
+body.cms-editor-canvas-body .scanner-bottom-controls,
+body.cms-editor-canvas-body .scanner-status-pill {
+  pointer-events: none !important;
+}
+
+body.cms-editor-canvas-body a,
+body.cms-editor-canvas-body button {
+  cursor: pointer;
+}
+
+.cms-editable-node {
+  position: relative;
+  outline: 1.5px solid transparent;
+  outline-offset: 4px;
+  border-radius: 4px;
+  transition: outline-color 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+}
+
+.cms-editable-node:hover {
+  outline-color: rgba(139, 92, 246, 0.75);
+  cursor: pointer;
+}
+
+.cms-editable-node[data-cms-selected='true'] {
+  outline: 2px solid #8b5cf6 !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.18);
+  z-index: 25;
+}
+
+.cms-editable-node[data-cms-editing='true'] {
+  outline: 2px solid #38bdf8 !important;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+  cursor: text !important;
+  user-select: text !important;
+}
+
+.cms-editable-node[data-cms-hidden='true'] {
+  opacity: 0.28 !important;
+  outline: 1.5px dashed rgba(244, 244, 245, 0.45) !important;
+}
+
+.cms-editable-inner {
+  display: inline;
+  outline: none;
+  min-width: 12px;
+}
+
+.cms-editable-node[data-cms-editing='true'] .cms-editable-inner {
+  caret-color: #38bdf8;
+}
+
+/* Floating Canva Element Name Tag */
+.cms-node-tag {
+  position: absolute;
+  top: -26px;
+  left: -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #8b5cf6;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+}
+
+.cms-editable-node:hover > .cms-node-tag,
+.cms-editable-node[data-cms-selected='true'] > .cms-node-tag {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.cms-editable-node[data-cms-editing='true'] > .cms-node-tag {
+  background: #0284c7;
+}
+
+/* Drag-to-Move Handle Pill */
+.cms-move-handle {
+  position: absolute;
+  top: -26px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #18181b;
+  border: 1px solid rgba(139, 92, 246, 0.8);
+  color: #f4f4f5 !important;
+  -webkit-text-fill-color: #f4f4f5 !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  white-space: nowrap;
+  cursor: grab;
+  z-index: 42;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+
+.cms-move-handle:active {
+  cursor: grabbing;
+  background: #8b5cf6;
+  color: #ffffff !important;
+}
+
+/* Text Box Right-Edge Width Resize Bar (Canva Pill Bar) */
+.cms-width-handle {
+  position: absolute;
+  top: 50%;
+  right: -9px;
+  width: 6px;
+  height: 22px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid #8b5cf6;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+  z-index: 42;
+}
+
+/* Image Editable Wrapper & Corner Resize Handles */
+.cms-editable-img-wrap {
+  display: inline-block;
+  position: relative;
+  line-height: 0;
+}
+
+.cms-editable-img-wrap.scanner-food-img-wrap {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-img-quick-bar {
+  bottom: auto;
+  top: 46px;
+  right: 12px;
+}
+
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-node-tag {
+  top: 46px;
+  left: 12px;
+}
+
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-corner-handle.nw {
+  top: 8px;
+  left: 8px;
+}
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-corner-handle.ne {
+  top: 8px;
+  right: 8px;
+}
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-corner-handle.sw {
+  bottom: 8px;
+  left: 8px;
+}
+.cms-editable-img-wrap.scanner-food-img-wrap > .cms-corner-handle.se {
+  bottom: 8px;
+  right: 8px;
+}
+
+.cms-img-quick-bar {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 45;
+}
+
+.cms-quick-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.cms-quick-btn:hover {
+  background: #8b5cf6;
+  border-color: #a78bfa;
+}
+
+.cms-quick-move {
+  cursor: grab;
+}
+
+.cms-quick-move:active {
+  cursor: grabbing;
+}
+
+.cms-corner-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #8b5cf6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  z-index: 44;
+}
+
+.cms-corner-handle.nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.cms-corner-handle.ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.cms-corner-handle.sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.cms-corner-handle.se {
+  bottom: -6px;
+  right: -6px;
+  cursor: nwse-resize;
+}

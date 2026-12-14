@@ -11,7 +11,7 @@ interface DashboardHeaderProps {
 
 export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   userName = 'Member',
-  streakCount = 14,
+  streakCount = 0,
   onNavigateStreak,
 }) => {
   return (
@@ -41,7 +41,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             style={styles.streakGif}
             resizeMode="contain"
           />
-          <Text style={styles.streakText}>{streakCount}</Text>
+          <Text style={styles.streakText}>{streakCount ?? 0}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -93,6 +93,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.headingBold,
     fontSize: 16,
     fontWeight: '800',
-    color: '#FF7A00',
+    color: colors.warning,
   },
 });

@@ -348,6 +348,80 @@ export const memberHandlers = [
     return HttpResponse.json({ data: sessions }, { status: 200 });
   }),
 
+  http.post('*/api/v1/member/sessions/:id/book', async ({ request, params }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+
+    const s = state.sessions.find((x) => x.id === params.id);
+    if (!s) {
+      return HttpResponse.json({ message: 'Session not found' }, { status: 404 });
+    }
+    if (s.status === 'cancelled' || s.status === 'cancelled_by_gym') {
+      return HttpResponse.json(
+        {
+          error: 'conflict',
+          code: 'SESSION_CANCELLED',
+          message: 'This session has been cancelled.',
+        },
+        { status: 409 },
+      );
+    }
+
+    s.status = 'scheduled';
+    s.can_cancel = true;
+    (s as any).is_booked = true;
+
+    return HttpResponse.json(
+      {
+        id: s.id,
+        title: s.title,
+        status: 'scheduled',
+        is_booked: true,
+        can_cancel: true,
+        message: 'Session booked successfully.',
+      },
+      { status: 200 },
+    );
+  }),
+
+  http.post('*/member/sessions/:id/book', async ({ request, params }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+
+    const s = state.sessions.find((x) => x.id === params.id);
+    if (!s) {
+      return HttpResponse.json({ message: 'Session not found' }, { status: 404 });
+    }
+    if (s.status === 'cancelled' || s.status === 'cancelled_by_gym') {
+      return HttpResponse.json(
+        {
+          error: 'conflict',
+          code: 'SESSION_CANCELLED',
+          message: 'This session has been cancelled.',
+        },
+        { status: 409 },
+      );
+    }
+
+    s.status = 'scheduled';
+    s.can_cancel = true;
+    (s as any).is_booked = true;
+
+    return HttpResponse.json(
+      {
+        id: s.id,
+        title: s.title,
+        status: 'scheduled',
+        is_booked: true,
+        can_cancel: true,
+        message: 'Session booked successfully.',
+      },
+      { status: 200 },
+    );
+  }),
+
   http.post('*/api/v1/member/sessions/:id/cancel', async ({ request, params }) => {
     const sim = await handleSimulation(request);
     if (sim) return sim;

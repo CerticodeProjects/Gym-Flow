@@ -1,4 +1,5 @@
 import { CustomExerciseItem } from '../store/customWorkoutsStore';
+import { resolveExerciseSlug } from '../utils/workoutSlugResolver';
 import { Calendar, Activity, Flame, Zap, ShieldCheck } from '../components/icons';
 
 export type FrequencyOption = '1-2' | '3-4' | '5-6' | '7';
@@ -99,7 +100,7 @@ export const getReasoningSteps = (selectedFrequency: FrequencyOption, selectedDi
   },
 ];
 
-export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOption): GeneratedSplitData => {
+const buildAiRoutine = (freq: FrequencyOption, diff: DifficultyOption): GeneratedSplitData => {
   const ts = Date.now();
   const setsForDiff = diff === 'beginner' ? 3 : diff === 'intermediate' ? 4 : 5;
   const repsForDiff = diff === 'beginner' ? '10 - 12 reps' : diff === 'intermediate' ? '8 - 10 reps' : '5 - 8 reps';
@@ -132,7 +133,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-1-1`,
               title: 'Barbell Back Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Barbell & Squat Rack',
               difficulty: diffLabel,
@@ -160,7 +161,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-1-3`,
               title: 'Bent-Over Barbell Rows',
-              slug: 'bent-over-row',
+              slug: 'barbell-row',
               category: 'Back',
               equipment: 'Barbell',
               difficulty: diffLabel,
@@ -188,7 +189,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-1-5`,
               title: 'Plank Hold',
-              slug: 'core-plank',
+              slug: 'plank',
               category: 'Core',
               equipment: 'Bodyweight',
               difficulty: diffLabel,
@@ -239,7 +240,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-3`,
               title: 'Lat Pulldowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: 'Cable Machine',
               difficulty: diffLabel,
@@ -253,7 +254,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-4`,
               title: 'Goblet Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Dumbbell',
               difficulty: diffLabel,
@@ -267,7 +268,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-5`,
               title: 'Dumbbell Bicep Curls',
-              slug: 'dumbbell-curl',
+              slug: 'bicep-curl',
               category: 'Arms',
               equipment: 'Dumbbells',
               difficulty: diffLabel,
@@ -366,7 +367,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-1-5`,
               title: 'Tricep Rope Pushdowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Arms',
               equipment: 'Cable Machine & Rope',
               difficulty: diffLabel,
@@ -382,7 +383,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
                   {
                     id: `ai-${ts}-1-6`,
                     title: 'Overhead Tricep Extension',
-                    slug: 'dumbbell-curl',
+                    slug: 'bicep-curl',
                     category: 'Arms',
                     equipment: 'Dumbbell',
                     difficulty: diffLabel,
@@ -407,7 +408,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-1`,
               title: diff === 'advanced' ? 'Weighted Pull-Ups' : 'Lat Pulldowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: diff === 'advanced' ? 'Pull-Up Bar & Weight Belt' : 'Cable Machine',
               difficulty: diffLabel,
@@ -424,7 +425,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-2`,
               title: 'Barbell Bent-Over Rows',
-              slug: 'bent-over-row',
+              slug: 'barbell-row',
               category: 'Back',
               equipment: 'Barbell',
               difficulty: diffLabel,
@@ -438,7 +439,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-3`,
               title: 'Seated Cable Rows',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: 'Cable Row Machine',
               difficulty: diffLabel,
@@ -452,7 +453,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-4`,
               title: 'Face Pulls',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Shoulders',
               equipment: 'Cable Machine & Rope',
               difficulty: diffLabel,
@@ -466,7 +467,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-5`,
               title: 'Barbell Bicep Curls',
-              slug: 'dumbbell-curl',
+              slug: 'bicep-curl',
               category: 'Arms',
               equipment: 'EZ-Bar or Barbell',
               difficulty: diffLabel,
@@ -482,7 +483,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
                   {
                     id: `ai-${ts}-2-6`,
                     title: 'Incline Dumbbell Curls',
-                    slug: 'dumbbell-curl',
+                    slug: 'bicep-curl',
                     category: 'Arms',
                     equipment: 'Incline Bench & Dumbbells',
                     difficulty: diffLabel,
@@ -507,7 +508,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-3-1`,
               title: 'Barbell Back Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Barbell & Squat Rack',
               difficulty: diffLabel,
@@ -549,7 +550,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-3-4`,
               title: 'Walking Lunges',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Dumbbells',
               difficulty: diffLabel,
@@ -703,7 +704,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-1`,
               title: diff === 'advanced' ? 'Weighted Pull-Ups' : 'Lat Pulldowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: diff === 'advanced' ? 'Pull-Up Bar & Weight Belt' : 'Cable Machine',
               difficulty: diffLabel,
@@ -717,7 +718,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-2`,
               title: 'Barbell Bent-Over Rows',
-              slug: 'bent-over-row',
+              slug: 'barbell-row',
               category: 'Back',
               equipment: 'Barbell',
               difficulty: diffLabel,
@@ -731,7 +732,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-3`,
               title: 'Face Pulls',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Shoulders',
               equipment: 'Cable Machine & Rope',
               difficulty: diffLabel,
@@ -745,7 +746,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-4`,
               title: 'Barbell Bicep Curls',
-              slug: 'dumbbell-curl',
+              slug: 'bicep-curl',
               category: 'Arms',
               equipment: 'EZ-Bar',
               difficulty: diffLabel,
@@ -759,7 +760,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-2-5`,
               title: 'Hammer Curls',
-              slug: 'dumbbell-curl',
+              slug: 'bicep-curl',
               category: 'Arms',
               equipment: 'Dumbbells',
               difficulty: diffLabel,
@@ -782,7 +783,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-3-1`,
               title: 'Barbell Back Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Barbell & Squat Rack',
               difficulty: diffLabel,
@@ -810,7 +811,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-3-3`,
               title: 'Walking Lunges',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Dumbbells',
               difficulty: diffLabel,
@@ -917,7 +918,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-4-5`,
               title: 'Tricep Rope Pushdowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Arms',
               equipment: 'Cable Machine & Rope',
               difficulty: diffLabel,
@@ -940,7 +941,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-5-1`,
               title: 'Seated Cable Rows',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: 'Cable Row Machine',
               difficulty: diffLabel,
@@ -954,7 +955,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-5-2`,
               title: 'Wide-Grip Lat Pulldowns',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Back',
               equipment: 'Cable Machine',
               difficulty: diffLabel,
@@ -968,7 +969,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-5-3`,
               title: 'Dumbbell Rows',
-              slug: 'bent-over-row',
+              slug: 'barbell-row',
               category: 'Back',
               equipment: 'Dumbbell & Bench',
               difficulty: diffLabel,
@@ -982,7 +983,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-5-4`,
               title: 'Reverse Pec Deck Flyes',
-              slug: 'cable-lat-pulldown',
+              slug: 'lat-pulldown',
               category: 'Shoulders',
               equipment: 'Pec Deck Machine',
               difficulty: diffLabel,
@@ -996,7 +997,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-5-5`,
               title: 'Incline Dumbbell Curls',
-              slug: 'dumbbell-curl',
+              slug: 'bicep-curl',
               category: 'Arms',
               equipment: 'Incline Bench & Dumbbells',
               difficulty: diffLabel,
@@ -1033,7 +1034,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
             {
               id: `ai-${ts}-6-2`,
               title: 'Bulgarian Split Squats',
-              slug: 'barbell-squat',
+              slug: 'squat',
               category: 'Legs',
               equipment: 'Dumbbells & Bench',
               difficulty: diffLabel,
@@ -1127,10 +1128,10 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         durationMinutes: diff === 'beginner' ? 35 : 50,
         calories: diff === 'beginner' ? 260 : 380,
         exercises: [
-          { id: `ai-${ts}-2-1`, title: diff === 'advanced' ? 'Weighted Pull-Ups' : 'Lat Pulldowns', slug: 'cable-lat-pulldown', category: 'Back', equipment: diff === 'advanced' ? 'Pull-Up Bar' : 'Cable Machine', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Width builder. Drive elbows down and back.', duration_minutes: 12, calories: 90 },
-          { id: `ai-${ts}-2-2`, title: 'Barbell Bent-Over Rows', slug: 'bent-over-row', category: 'Back', equipment: 'Barbell', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Thickness builder. Pull to belly button with a neutral spine.', duration_minutes: 10, calories: 85 },
-          { id: `ai-${ts}-2-3`, title: 'Seated Cable Rows', slug: 'cable-lat-pulldown', category: 'Back', equipment: 'Cable Row Machine', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '10 - 12 reps', restTimeSeconds: 60, tips: 'Squeeze shoulder blades together at peak contraction. Full stretch forward.', duration_minutes: 10, calories: 70 },
-          { id: `ai-${ts}-2-4`, title: 'Dumbbell Single-Arm Rows', slug: 'bent-over-row', category: 'Back', equipment: 'Dumbbell & Bench', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 each', restTimeSeconds: 60, tips: 'Pull towards your hip for lat emphasis. Control the eccentric.', duration_minutes: 10, calories: 70 },
+          { id: `ai-${ts}-2-1`, title: diff === 'advanced' ? 'Weighted Pull-Ups' : 'Lat Pulldowns', slug: 'lat-pulldown', category: 'Back', equipment: diff === 'advanced' ? 'Pull-Up Bar' : 'Cable Machine', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Width builder. Drive elbows down and back.', duration_minutes: 12, calories: 90 },
+          { id: `ai-${ts}-2-2`, title: 'Barbell Bent-Over Rows', slug: 'barbell-row', category: 'Back', equipment: 'Barbell', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Thickness builder. Pull to belly button with a neutral spine.', duration_minutes: 10, calories: 85 },
+          { id: `ai-${ts}-2-3`, title: 'Seated Cable Rows', slug: 'lat-pulldown', category: 'Back', equipment: 'Cable Row Machine', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '10 - 12 reps', restTimeSeconds: 60, tips: 'Squeeze shoulder blades together at peak contraction. Full stretch forward.', duration_minutes: 10, calories: 70 },
+          { id: `ai-${ts}-2-4`, title: 'Dumbbell Single-Arm Rows', slug: 'barbell-row', category: 'Back', equipment: 'Dumbbell & Bench', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 each', restTimeSeconds: 60, tips: 'Pull towards your hip for lat emphasis. Control the eccentric.', duration_minutes: 10, calories: 70 },
         ],
       },
       {
@@ -1142,7 +1143,7 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         exercises: [
           { id: `ai-${ts}-3-1`, title: 'Standing Overhead Press', slug: 'overhead-press', category: 'Shoulders', equipment: 'Barbell', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Primary delt mass builder. Strict form, full lockout overhead.', duration_minutes: 10, calories: 80 },
           { id: `ai-${ts}-3-2`, title: 'Dumbbell Lateral Raises', slug: 'lateral-raise', category: 'Shoulders', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 4, preferredReps: '12 - 15 reps', restTimeSeconds: 45, tips: 'Lead with elbows. This is the key exercise for wider shoulders.', duration_minutes: 8, calories: 55 },
-          { id: `ai-${ts}-3-3`, title: 'Face Pulls', slug: 'cable-lat-pulldown', category: 'Shoulders', equipment: 'Cable Machine & Rope', difficulty: diffLabel, preferredSets: 3, preferredReps: '15 - 20 reps', restTimeSeconds: 45, tips: 'High elbows, externally rotate. Targets rear delts and rotator cuff.', duration_minutes: 7, calories: 40 },
+          { id: `ai-${ts}-3-3`, title: 'Face Pulls', slug: 'lat-pulldown', category: 'Shoulders', equipment: 'Cable Machine & Rope', difficulty: diffLabel, preferredSets: 3, preferredReps: '15 - 20 reps', restTimeSeconds: 45, tips: 'High elbows, externally rotate. Targets rear delts and rotator cuff.', duration_minutes: 7, calories: 40 },
           { id: `ai-${ts}-3-4`, title: 'Arnold Press', slug: 'overhead-press', category: 'Shoulders', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 reps', restTimeSeconds: 60, tips: 'Rotate palms as you press. Hits all three heads of the deltoid.', duration_minutes: 8, calories: 55 },
         ],
       },
@@ -1153,10 +1154,10 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         durationMinutes: diff === 'beginner' ? 40 : 55,
         calories: diff === 'beginner' ? 330 : 470,
         exercises: [
-          { id: `ai-${ts}-4-1`, title: 'Barbell Back Squats', slug: 'barbell-squat', category: 'Legs', equipment: 'Barbell & Squat Rack', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'King of leg exercises. Full depth, drive through midfoot.', duration_minutes: 14, calories: 120 },
+          { id: `ai-${ts}-4-1`, title: 'Barbell Back Squats', slug: 'squat', category: 'Legs', equipment: 'Barbell & Squat Rack', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'King of leg exercises. Full depth, drive through midfoot.', duration_minutes: 14, calories: 120 },
           { id: `ai-${ts}-4-2`, title: 'Romanian Deadlifts', slug: 'deadlift', category: 'Legs', equipment: 'Barbell', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Hinge at hips, deep hamstring stretch, squeeze glutes to stand.', duration_minutes: 12, calories: 100 },
           { id: `ai-${ts}-4-3`, title: 'Leg Press', slug: 'leg-press', category: 'Legs', equipment: 'Leg Press Machine', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '10 - 12 reps', restTimeSeconds: 75, tips: 'High foot placement for glutes/hams, low for quads.', duration_minutes: 10, calories: 85 },
-          { id: `ai-${ts}-4-4`, title: 'Walking Lunges', slug: 'barbell-squat', category: 'Legs', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 each leg', restTimeSeconds: 60, tips: 'Controlled strides, push off front heel.', duration_minutes: 10, calories: 75 },
+          { id: `ai-${ts}-4-4`, title: 'Walking Lunges', slug: 'squat', category: 'Legs', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 each leg', restTimeSeconds: 60, tips: 'Controlled strides, push off front heel.', duration_minutes: 10, calories: 75 },
           { id: `ai-${ts}-4-5`, title: 'Standing Calf Raises', slug: 'calf-raise', category: 'Legs', equipment: 'Calf Machine', difficulty: diffLabel, preferredSets: 4, preferredReps: '15 - 20 reps', restTimeSeconds: 45, tips: 'Pause at top, slow descent. Full range of motion.', duration_minutes: 7, calories: 50 },
         ],
       },
@@ -1167,11 +1168,11 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         durationMinutes: diff === 'beginner' ? 30 : 40,
         calories: diff === 'beginner' ? 200 : 280,
         exercises: [
-          { id: `ai-${ts}-5-1`, title: 'Barbell Bicep Curls', slug: 'dumbbell-curl', category: 'Arms', equipment: 'EZ-Bar', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '10 - 12 reps', restTimeSeconds: 60, tips: 'No momentum. Squeeze at peak and control the descent.', duration_minutes: 8, calories: 50 },
-          { id: `ai-${ts}-5-2`, title: 'Incline Dumbbell Curls', slug: 'dumbbell-curl', category: 'Arms', equipment: 'Incline Bench & Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 reps', restTimeSeconds: 45, tips: 'Maximum stretch on bicep long head. Pin back against the bench.', duration_minutes: 7, calories: 40 },
+          { id: `ai-${ts}-5-1`, title: 'Barbell Bicep Curls', slug: 'bicep-curl', category: 'Arms', equipment: 'EZ-Bar', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '10 - 12 reps', restTimeSeconds: 60, tips: 'No momentum. Squeeze at peak and control the descent.', duration_minutes: 8, calories: 50 },
+          { id: `ai-${ts}-5-2`, title: 'Incline Dumbbell Curls', slug: 'bicep-curl', category: 'Arms', equipment: 'Incline Bench & Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 reps', restTimeSeconds: 45, tips: 'Maximum stretch on bicep long head. Pin back against the bench.', duration_minutes: 7, calories: 40 },
           { id: `ai-${ts}-5-3`, title: 'Close-Grip Bench Press', slug: 'bench-press', category: 'Arms', equipment: 'Flat Bench & Barbell', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: repsForDiff, restTimeSeconds: restForDiff, tips: 'Hands shoulder-width apart. Tuck elbows to target triceps.', duration_minutes: 10, calories: 70 },
-          { id: `ai-${ts}-5-4`, title: 'Tricep Rope Pushdowns', slug: 'cable-lat-pulldown', category: 'Arms', equipment: 'Cable Machine & Rope', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 - 15 reps', restTimeSeconds: 45, tips: 'Spread the rope at the bottom for peak tricep contraction.', duration_minutes: 7, calories: 40 },
-          { id: `ai-${ts}-5-5`, title: 'Hammer Curls', slug: 'dumbbell-curl', category: 'Arms', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 reps', restTimeSeconds: 45, tips: 'Neutral grip targets the brachialis for arm width.', duration_minutes: 7, calories: 40 },
+          { id: `ai-${ts}-5-4`, title: 'Tricep Rope Pushdowns', slug: 'lat-pulldown', category: 'Arms', equipment: 'Cable Machine & Rope', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 - 15 reps', restTimeSeconds: 45, tips: 'Spread the rope at the bottom for peak tricep contraction.', duration_minutes: 7, calories: 40 },
+          { id: `ai-${ts}-5-5`, title: 'Hammer Curls', slug: 'bicep-curl', category: 'Arms', equipment: 'Dumbbells', difficulty: diffLabel, preferredSets: 3, preferredReps: '10 - 12 reps', restTimeSeconds: 45, tips: 'Neutral grip targets the brachialis for arm width.', duration_minutes: 7, calories: 40 },
         ],
       },
       {
@@ -1181,10 +1182,10 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         durationMinutes: diff === 'beginner' ? 30 : 40,
         calories: diff === 'beginner' ? 220 : 320,
         exercises: [
-          { id: `ai-${ts}-6-1`, title: 'Hanging Leg Raises', slug: 'core-plank', category: 'Core', equipment: 'Pull-Up Bar', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '12 - 15 reps', restTimeSeconds: 60, tips: 'Curl your pelvis up toward your ribs. Avoid swinging.', duration_minutes: 8, calories: 55 },
-          { id: `ai-${ts}-6-2`, title: 'Cable Woodchops', slug: 'cable-lat-pulldown', category: 'Core', equipment: 'Cable Machine', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 each side', restTimeSeconds: 45, tips: 'Rotate through your core, not your arms. Control the movement.', duration_minutes: 8, calories: 50 },
-          { id: `ai-${ts}-6-3`, title: 'Plank Variations', slug: 'core-plank', category: 'Core', equipment: 'Bodyweight', difficulty: diffLabel, preferredSets: 3, preferredReps: '45 - 60s hold', restTimeSeconds: 45, tips: 'Alternate between standard plank, side plank, and RKC plank each set.', duration_minutes: 8, calories: 45 },
-          { id: `ai-${ts}-6-4`, title: 'Battle Ropes or Rowing', slug: 'core-plank', category: 'Cardio', equipment: 'Battle Ropes or Rower', difficulty: diffLabel, preferredSets: 4, preferredReps: '30 - 45s intervals', restTimeSeconds: 45, tips: 'High intensity intervals. Maximum effort for each round.', duration_minutes: 10, calories: 100 },
+          { id: `ai-${ts}-6-1`, title: 'Hanging Leg Raises', slug: 'plank', category: 'Core', equipment: 'Pull-Up Bar', difficulty: diffLabel, preferredSets: setsForDiff, preferredReps: '12 - 15 reps', restTimeSeconds: 60, tips: 'Curl your pelvis up toward your ribs. Avoid swinging.', duration_minutes: 8, calories: 55 },
+          { id: `ai-${ts}-6-2`, title: 'Cable Woodchops', slug: 'lat-pulldown', category: 'Core', equipment: 'Cable Machine', difficulty: diffLabel, preferredSets: 3, preferredReps: '12 each side', restTimeSeconds: 45, tips: 'Rotate through your core, not your arms. Control the movement.', duration_minutes: 8, calories: 50 },
+          { id: `ai-${ts}-6-3`, title: 'Plank Variations', slug: 'plank', category: 'Core', equipment: 'Bodyweight', difficulty: diffLabel, preferredSets: 3, preferredReps: '45 - 60s hold', restTimeSeconds: 45, tips: 'Alternate between standard plank, side plank, and RKC plank each set.', duration_minutes: 8, calories: 45 },
+          { id: `ai-${ts}-6-4`, title: 'Battle Ropes or Rowing', slug: 'plank', category: 'Cardio', equipment: 'Battle Ropes or Rower', difficulty: diffLabel, preferredSets: 4, preferredReps: '30 - 45s intervals', restTimeSeconds: 45, tips: 'High intensity intervals. Maximum effort for each round.', duration_minutes: 10, calories: 100 },
         ],
       },
       {
@@ -1194,11 +1195,25 @@ export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOptio
         durationMinutes: 30,
         calories: 120,
         exercises: [
-          { id: `ai-${ts}-7-1`, title: 'Foam Rolling', slug: 'core-plank', category: 'Recovery', equipment: 'Foam Roller', difficulty: 'Beginner', preferredSets: 1, preferredReps: '2 min per area', restTimeSeconds: 0, tips: 'Roll slowly over each muscle group — quads, hamstrings, back, and lats. Pause on tender spots.', duration_minutes: 10, calories: 30 },
-          { id: `ai-${ts}-7-2`, title: 'Dynamic Stretching', slug: 'core-plank', category: 'Recovery', equipment: 'Bodyweight', difficulty: 'Beginner', preferredSets: 1, preferredReps: '10 each side', restTimeSeconds: 0, tips: 'Leg swings, hip circles, arm circles, and world\'s greatest stretch.', duration_minutes: 10, calories: 40 },
-          { id: `ai-${ts}-7-3`, title: 'Light Walking or Yoga', slug: 'core-plank', category: 'Recovery', equipment: 'None', difficulty: 'Beginner', preferredSets: 1, preferredReps: '10 - 15 minutes', restTimeSeconds: 0, tips: 'Low intensity movement to promote blood flow and recovery. Keep heart rate under 120 bpm.', duration_minutes: 10, calories: 50 },
+          { id: `ai-${ts}-7-1`, title: 'Foam Rolling', slug: 'plank', category: 'Recovery', equipment: 'Foam Roller', difficulty: 'Beginner', preferredSets: 1, preferredReps: '2 min per area', restTimeSeconds: 0, tips: 'Roll slowly over each muscle group — quads, hamstrings, back, and lats. Pause on tender spots.', duration_minutes: 10, calories: 30 },
+          { id: `ai-${ts}-7-2`, title: 'Dynamic Stretching', slug: 'plank', category: 'Recovery', equipment: 'Bodyweight', difficulty: 'Beginner', preferredSets: 1, preferredReps: '10 each side', restTimeSeconds: 0, tips: 'Leg swings, hip circles, arm circles, and world\'s greatest stretch.', duration_minutes: 10, calories: 40 },
+          { id: `ai-${ts}-7-3`, title: 'Light Walking or Yoga', slug: 'plank', category: 'Recovery', equipment: 'None', difficulty: 'Beginner', preferredSets: 1, preferredReps: '10 - 15 minutes', restTimeSeconds: 0, tips: 'Low intensity movement to promote blood flow and recovery. Keep heart rate under 120 bpm.', duration_minutes: 10, calories: 50 },
         ],
       },
     ],
+  };
+};
+
+export const synthesizeAiRoutine = (freq: FrequencyOption, diff: DifficultyOption): GeneratedSplitData => {
+  const result = buildAiRoutine(freq, diff);
+  return {
+    ...result,
+    days: result.days.map((day) => ({
+      ...day,
+      exercises: day.exercises.map((ex) => ({
+        ...ex,
+        slug: resolveExerciseSlug(ex.slug, ex.title, ex.category),
+      })),
+    })),
   };
 };

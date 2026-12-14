@@ -1,8 +1,9 @@
 export interface User {
   id: number;
   name: string;
-  role: 'member';
+  role: 'member' | 'coach' | 'admin';
   email?: string;
+  phone?: string;
   must_change_password?: boolean;
   gender?: string;
   birthdate?: string;
@@ -10,6 +11,12 @@ export interface User {
   height_cm?: number;
   is_profile_completed?: boolean;
   fitness_goal?: string;
+  body_type?: string;
+  fitness_level?: string;
+  days_per_week?: number;
+  training_type?: string;
+  daily_calorie_target?: number;
+  photo_url?: string | null;
 }
 
 export interface LoginResponse {
@@ -100,6 +107,9 @@ export interface Session {
   can_cancel: boolean;
   checked_in: boolean;
   is_cancelled?: boolean;
+  is_booked?: boolean;
+  capacity?: number;
+  booked_count?: number;
 }
 
 export interface ProgressEntry {
@@ -131,3 +141,16 @@ export interface ProgressHistoryResponse {
   chart_data: ProgressChartData[];
   history: ProgressEntry[];
 }
+
+export interface WorkoutHistoryItem {
+  id: string;
+  workout_id: string;
+  workout_title: string;
+  completed_at: string;
+  duration_seconds: number;
+  calories_burned: number;
+  exercises_completed: number;
+  total_exercises: number;
+  category?: string;
+}
+
