@@ -20,9 +20,9 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           style={styles.headerLogo}
           resizeMode="contain"
         />
-        <View>
+        <View style={styles.headerTextCol}>
           <Text style={styles.greeting}>Welcome back,</Text>
-          <Text style={styles.userName}>{userName}</Text>
+          <Text style={styles.userName} numberOfLines={1} ellipsizeMode="tail">{userName}</Text>
         </View>
       </View>
     </View>
@@ -40,18 +40,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
+  },
+  headerTextCol: {
+    flex: 1,
   },
   headerLogo: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
   },
   greeting: {
-    fontSize: typography.sizes.sm,
+    fontSize: typography.sizes.xs,
     color: colors.textSecondary,
   },
   userName: {
     fontFamily: typography.fonts.headingBold,
-    fontSize: typography.sizes.xl,
+    fontSize: 16,
     color: colors.text,
   },
 });

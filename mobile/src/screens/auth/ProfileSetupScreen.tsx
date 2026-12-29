@@ -220,13 +220,21 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
 export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigation, route }) => {
   const { user, updateUser } = useAuthStore();
   const repo = getSyncRepository();
+  const isIdentityLocked = Boolean(
+    route?.params?.fromSettings && (user?.gender || user?.birthdate || user?.is_profile_completed)
+  );
 
   // Step indicator: 1 = Gender, 2 = Birthdate, 3 = Weight, 4 = Height, 5 = Goal, 6 = Calorie Adjustment
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [isSaving, setIsSaving] = useState(false);
 
   // Step 5: Primary Goal (bulk, cut, maintain)
-  const [goal, setGoal] = useState<'bulk' | 'cut' | 'maintain'>('bulk');
+  const [goal, setGoal] = useState<'bulk' | 'cut' | 'maintain'>(() => {
+    const fg = user?.fitness_goal?.toLowerCase();
+    if (fg === 'cut' || fg === 'lose_fat') return 'cut';
+    if (fg === 'maintain' || fg === 'health') return 'maintain';
+    return 'bulk';
+  });
 
   // Step 6: Calorie Adjustment (+300/+500 for bulk, -300/-500 for cut, 0 for maintain)
   const [calorieAdjustment, setCalorieAdjustment] = useState<number>(300);
@@ -281,8 +289,13 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
     ]).start();
   }, [currentStep, IOS_PUSH_EASING]);
 
-  // Step 1: Gender
-  const [gender, setGender] = useState<GenderOption>('male');
+  // Step 1: Gender (pre-populated from user profile if already set)
+  const [gender, setGender] = useState<GenderOption>(() => {
+    if (user?.gender === 'male' || user?.gender === 'female' || user?.gender === 'prefer_not_to_say') {
+      return user.gender;
+    }
+    return 'male';
+  });
 
   // Step 2: Birthdate (Defaults to July 15, 2000)
   const [birthYear, setBirthYear] = useState<number>(() => {
@@ -309,7 +322,9 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
 
   // Step 3: Weight
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
-  const [weightKg, setWeightKg] = useState<number>(70);
+  const [weightKg, setWeightKg] = useState<number>(() =>
+    user?.weight_kg && user.weight_kg > 0 ? Math.round(user.weight_kg) : 70
+  );
   const KG_ITEMS = useMemo(() => Array.from({ length: 171 }, (_, i) => 30 + i), []); // 30 to 200 kg
   const LBS_ITEMS = useMemo(() => Array.from({ length: 385 }, (_, i) => 66 + i), []); // 66 to 450 lbs
 
@@ -329,15 +344,16 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
   };
 
   // Step 4: Height
+  const initialHeightCm = user?.height_cm && user.height_cm > 0 ? Math.round(user.height_cm) : 175;
   const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm');
-  const [heightCm, setHeightCm] = useState<number>(175);
-  const [dialHeight, setDialHeight] = useState<number>(175);
-  const dialHeightRef = useRef<number>(175);
+  const [heightCm, setHeightCm] = useState<number>(initialHeightCm);
+  const [dialHeight, setDialHeight] = useState<number>(initialHeightCm);
+  const dialHeightRef = useRef<number>(initialHeightCm);
   dialHeightRef.current = dialHeight;
   const heightUnitRef = useRef<'cm' | 'ft'>('cm');
   heightUnitRef.current = heightUnit;
-  const dragStartHeight = useRef<number>(175);
-  const lastHapticHeight = useRef<number>(175);
+  const dragStartHeight = useRef<number>(initialHeightCm);
+  const lastHapticHeight = useRef<number>(initialHeightCm);
 
   const HEIGHT_SETTER_HEIGHT = 240;
   const HEIGHT_CENTER_Y = HEIGHT_SETTER_HEIGHT / 2; // 120
@@ -642,33 +658,35 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
         );
       } catch {}
 
-      // Enqueue sync & update remote preferences
-      try {
-        await repo.updatePreferences({
-          daily_nutrition_target_calories: targetCalories,
-          weight_kg: weightKg,
-          fitness_goal: activeGoal,
-        });
-      } catch {}
-
+      // Persist user profile locally FIRST so app restart / offline always retains setup
       await updateUser({
         gender,
         birthdate: birthdateFormatted,
         weight_kg: weightKg,
         height_cm: heightCm,
+        daily_calorie_target: targetCalories,
         is_profile_completed: true,
         fitness_goal: activeGoal,
       });
 
-      try {
-        await repo.updateProfile({
+      // Fire remote sync in the background so completion responds immediately even on offline/4G
+      void repo
+        .updatePreferences({
+          daily_nutrition_target_calories: targetCalories,
+          weight_kg: weightKg,
+          fitness_goal: activeGoal,
+        })
+        .catch(() => {});
+
+      void repo
+        .updateProfile({
           gender,
           birthdate: birthdateFormatted,
           weight_kg: weightKg,
           height_cm: heightCm,
           is_profile_completed: true,
-        });
-      } catch {}
+        })
+        .catch(() => {});
 
       navigation.navigate('MainTabs', {
         screen: 'DashboardTab',
@@ -693,7 +711,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       <View style={styles.header}>
         <View style={styles.navBar}>
           <BackButton
-            style={styles.backButton}
             onPress={handleBack}
             accessibilityLabel="Go back"
           />
@@ -712,6 +729,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={currentStep !== 2}
         keyboardShouldPersistTaps="handled"
       >
         <Animated.View
@@ -728,11 +746,23 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
             <View style={styles.stepSection}>
               <StepTitleGroup
                 title="What is your gender?"
-                subtitle="We use this to calculate your basal metabolic rate and body composition targets."
+                subtitle={
+                  isIdentityLocked
+                    ? 'Gender is locked after initial calibration. Tap Continue to adjust your weight, height, or goal.'
+                    : 'We use this to calculate your basal metabolic rate and body composition targets.'
+                }
                 stepKey={currentStep}
               />
 
-              <View style={styles.optionsList}>
+              {isIdentityLocked && (
+                <View style={styles.lockedBanner}>
+                  <Text style={styles.lockedBannerText}>
+                    Locked — Gender cannot be changed during recalibration
+                  </Text>
+                </View>
+              )}
+
+              <View style={[styles.optionsList, isIdentityLocked && { opacity: 0.72 }]}>
                 {[
                   {
                     id: 'male' as const,
@@ -762,6 +792,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     subtitle={opt.subtitle}
                     icon={opt.icon}
                     onPress={() => {
+                      if (isIdentityLocked) return;
                       triggerHaptic();
                       setGender(opt.id);
                     }}
@@ -776,12 +807,31 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="When were you born?"
-              subtitle="Your age helps calibrate your basal metabolism and daily calorie expenditure."
+              subtitle={
+                isIdentityLocked
+                  ? 'Birthdate is locked after initial calibration. Tap Continue to update your weight or height.'
+                  : 'Your age helps calibrate your basal metabolism and daily calorie expenditure.'
+              }
               stepKey={currentStep}
             />
 
+            {isIdentityLocked && (
+              <View style={styles.lockedBanner}>
+                <Text style={styles.lockedBannerText}>
+                  Locked — Birthdate cannot be changed during recalibration
+                </Text>
+              </View>
+            )}
+
             {/* Apple 3-Column Drum Wheel Container */}
-            <View style={[styles.drumWheelContainer, { height: CONTAINER_HEIGHT }]}>
+            <View
+              style={[
+                styles.drumWheelContainer,
+                { height: CONTAINER_HEIGHT },
+                isIdentityLocked && { opacity: 0.65 },
+              ]}
+              pointerEvents={isIdentityLocked ? 'none' : 'auto'}
+            >
               {/* Center Active Row Selection Highlight Bar */}
               <View
                 style={[
@@ -800,9 +850,10 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                 snapToInterval={ITEM_HEIGHT}
                 snapToAlignment="center"
                 decelerationRate="fast"
+                overScrollMode="never"
+                bounces={false}
                 nestedScrollEnabled={true}
-                scrollEventThrottle={16}
-                onScroll={(e) => handleDrumWheelScroll(e, 'month')}
+                scrollEnabled={!isIdentityLocked}
                 onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'month')}
                 onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'month')}
               >
@@ -814,8 +865,9 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     <TouchableOpacity
                       key={m}
                       style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => handleSelectDirect(idx, 'month')}
+                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'month')}
                       activeOpacity={0.7}
+                      disabled={isIdentityLocked}
                     >
                       <Text
                         numberOfLines={1}
@@ -846,9 +898,10 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                 snapToInterval={ITEM_HEIGHT}
                 snapToAlignment="center"
                 decelerationRate="fast"
+                overScrollMode="never"
+                bounces={false}
                 nestedScrollEnabled={true}
-                scrollEventThrottle={16}
-                onScroll={(e) => handleDrumWheelScroll(e, 'day')}
+                scrollEnabled={!isIdentityLocked}
                 onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'day')}
                 onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'day')}
               >
@@ -859,8 +912,9 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     <TouchableOpacity
                       key={d}
                       style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => handleSelectDirect(idx, 'day')}
+                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'day')}
                       activeOpacity={0.7}
+                      disabled={isIdentityLocked}
                     >
                       <Text
                         numberOfLines={1}
@@ -889,9 +943,10 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                 snapToInterval={ITEM_HEIGHT}
                 snapToAlignment="center"
                 decelerationRate="fast"
+                overScrollMode="never"
+                bounces={false}
                 nestedScrollEnabled={true}
-                scrollEventThrottle={16}
-                onScroll={(e) => handleDrumWheelScroll(e, 'year')}
+                scrollEnabled={!isIdentityLocked}
                 onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'year')}
                 onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'year')}
               >
@@ -903,8 +958,9 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     <TouchableOpacity
                       key={y}
                       style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => handleSelectDirect(idx, 'year')}
+                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'year')}
                       activeOpacity={0.7}
+                      disabled={isIdentityLocked}
                     >
                       <Text
                         numberOfLines={1}
@@ -1696,5 +1752,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#000000',
     letterSpacing: -0.4,
+  },
+  lockedBanner: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  lockedBannerText: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.72)',
+    textAlign: 'center',
   },
 });

@@ -165,6 +165,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
 
     navigation.navigate('MainTabs', {
       screen: 'CatalogTab',
+      params: { initialTab: 'personalized' },
     });
   };
 
@@ -184,7 +185,6 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
         <View style={styles.setupHeader}>
           <View style={styles.setupNavBar}>
             <BackButton
-              style={styles.setupBackButton}
               onPress={() => {
                 if (currentStep === 1) {
                   navigation.goBack();

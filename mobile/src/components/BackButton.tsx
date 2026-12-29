@@ -9,6 +9,7 @@ import {
 import { NavigationContext } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft } from './icons';
+import { colors, borderRadius } from '../theme';
 
 const FallbackNavigationContext = React.createContext<any>(null);
 
@@ -24,16 +25,16 @@ export interface BackButtonProps {
 }
 
 /**
- * Standardized Apple HIG Back Button for GymFlow.
- * Renders a crisp white chevron-left icon with 44pt touch target and haptic feedback.
+ * Standardized GymFlow Back Button (matching the Workout screen UI).
+ * Renders a 38x38 dark surface rounded square with subtle border and orange chevron.
  */
 export const BackButton: React.FC<BackButtonProps> = ({
   onPress,
   style,
-  color = '#FFFFFF',
-  size = 24,
+  color = '#EC6B3D',
+  size = 20,
   strokeWidth = 2.4,
-  hitSlop = { top: 12, bottom: 12, left: 12, right: 12 },
+  hitSlop = { top: 10, bottom: 10, left: 10, right: 10 },
   accessibilityLabel = 'Go back',
   testID,
 }) => {
@@ -54,7 +55,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
     <TouchableOpacity
       style={[styles.button, style]}
       onPress={handlePress}
-      activeOpacity={0.65}
+      activeOpacity={0.7}
       hitSlop={hitSlop}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -67,8 +68,12 @@ export const BackButton: React.FC<BackButtonProps> = ({
 
 const styles = StyleSheet.create({
   button: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },

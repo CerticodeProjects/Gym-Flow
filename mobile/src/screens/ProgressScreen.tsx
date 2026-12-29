@@ -555,8 +555,6 @@ export const ProgressScreen: React.FC = () => {
         {/* Header: Back Button & Title on the Same Row */}
         <View style={styles.headerRow}>
           <BackButton
-            style={styles.backButton}
-            color="#FF3366"
             onPress={handleGoBack}
             accessibilityLabel="Go back"
           />

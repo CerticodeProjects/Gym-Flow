@@ -204,8 +204,6 @@ export const AccountDetailsScreen: React.FC = () => {
       {/* Header: Back Button & Title on the Same Row */}
       <View style={styles.headerRow}>
         <BackButton
-          style={styles.backButton}
-          color="#FFFFFF"
           onPress={() => navigation.goBack()}
           accessibilityLabel="Go back to Profile"
           testID="account-details-back-button"

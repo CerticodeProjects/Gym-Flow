@@ -755,7 +755,6 @@ export const ScheduleScreen: React.FC = () => {
           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
             {navigation.canGoBack() ? (
               <BackButton
-                style={styles.backButton}
                 onPress={() => navigation.goBack()}
                 accessibilityLabel="Go back"
               />

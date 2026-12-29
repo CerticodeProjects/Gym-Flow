@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -51,9 +51,10 @@ const SEGMENTS: Array<{ key: 'custom' | 'personalized'; label: string }> = [
 
 interface CatalogScreenProps {
   navigation: any;
+  route?: any;
 }
 
-export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
+export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation, route }) => {
   // Workouts data
   const [, setRawWorkouts] = useState<Workout[]>([]);
   const [mergedList, setMergedList] = useState<MergedWorkout[]>([]);
@@ -102,8 +103,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
   } = useCustomWorkoutsStore();
   const repo = getSyncRepository();
 
-  const handleTabChange = (tab: 'custom' | 'personalized') => {
-    if (tab === activeTab) return;
+  const handleTabChange = useCallback((tab: 'custom' | 'personalized') => {
     try {
       Haptics.selectionAsync();
     } catch {
@@ -117,7 +117,18 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
       mass: 0.8,
       useNativeDriver: true,
     }).start();
-  };
+  }, [segmentAnim]);
+
+  // Automatically jump to requested tab (e.g. 'personalized' right after AI workout generation)
+  useEffect(() => {
+    const requestedTab = route?.params?.initialTab;
+    if (requestedTab === 'personalized' || requestedTab === 'custom') {
+      handleTabChange(requestedTab);
+      if (navigation?.setParams) {
+        navigation.setParams({ initialTab: undefined });
+      }
+    }
+  }, [route?.params?.initialTab, handleTabChange, navigation]);
 
   // Load profile metrics & workouts
   const loadData = useCallback(async (forceRefresh = false) => {
@@ -325,23 +336,19 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
 
   // Filtered workouts based on Active Tab: strictly user-created routines
   const displayWorkouts = useMemo(() => {
+    const isPersonalizedRoutine = (w: CustomRoutineWorkout) =>
+      w.category?.toLowerCase().includes('personalized') ||
+      w.id.startsWith('custom-ai-') ||
+      w.id.startsWith('ai-') ||
+      w.id.startsWith('plan-') ||
+      w.slug.startsWith('ai-routine') ||
+      w.slug.startsWith('custom-plan-');
+
     if (activeTab === 'personalized') {
-      return customWorkouts.filter(
-        (w) =>
-          w.category?.toLowerCase() === 'personalized' ||
-          w.id.startsWith('custom-ai-') ||
-          w.id.startsWith('ai-') ||
-          w.slug.startsWith('ai-routine')
-      );
+      return customWorkouts.filter(isPersonalizedRoutine);
     }
     // 'custom' tab: display user's custom routines (non-AI)
-    return customWorkouts.filter(
-      (w) =>
-        !w.id.startsWith('custom-ai-') &&
-        !w.id.startsWith('ai-') &&
-        !w.slug.startsWith('ai-routine') &&
-        w.category?.toLowerCase() !== 'personalized'
-    );
+    return customWorkouts.filter((w) => !isPersonalizedRoutine(w));
   }, [customWorkouts, activeTab]);
 
   const formatCardSubtitle = useCallback((item: MergedWorkout) => {

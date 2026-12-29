@@ -51,10 +51,15 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions = {}) {
 
   // Sync phase with permission state only when camera permission is actively used
   useEffect(() => {
-    if (autoRequestPermission && permission && !permission.granted && !permission.canAskAgain) {
+    if (!autoRequestPermission || !permission) return;
+    if (permission.granted) {
+      if (phase === 'permission_denied') {
+        setPhase('scanning');
+      }
+    } else if (!permission.canAskAgain) {
       setPhase('permission_denied');
     }
-  }, [autoRequestPermission, permission]);
+  }, [autoRequestPermission, permission, phase]);
 
   const toggleTorch = useCallback(() => {
     setTorch((prev) => !prev);

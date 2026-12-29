@@ -9,7 +9,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import {
@@ -37,6 +37,7 @@ const APPLE_FONT_FAMILY = Platform.OS === 'web'
 export const CustomWorkoutDetailScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
   const { routineId } = route.params || {};
 
   const { getCustomWorkoutById, removeCustomWorkout } = useCustomWorkoutsStore();
@@ -74,8 +75,6 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
         <View style={styles.navBar}>
           <View style={styles.navToolbar}>
             <BackButton
-              style={styles.toolbarIconButton}
-              color="#EC6B3D"
               onPress={() => navigation.goBack()}
               accessibilityLabel="Go back"
             />
@@ -204,8 +203,6 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
       <View style={styles.navBar}>
         <View style={styles.navToolbar}>
           <BackButton
-            style={styles.toolbarIconButton}
-            color="#EC6B3D"
             onPress={() => navigation.goBack()}
             accessibilityLabel="Go back"
           />
@@ -317,11 +314,16 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
           );
         })}
 
-        <View style={{ height: 110 }} />
+        <View style={{ height: Math.max(insets.bottom, 24) + 120 }} />
       </ScrollView>
 
       {/* Floating Apple-Style Bottom Action Dock */}
-      <View style={styles.bottomBarWrap}>
+      <View
+        style={[
+          styles.bottomBarWrap,
+          { paddingBottom: Math.max(insets.bottom, 24) + 22 },
+        ]}
+      >
         {isStarted ? (
           <TouchableOpacity
             style={styles.activeWorkoutBar}

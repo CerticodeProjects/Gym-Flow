@@ -23,28 +23,36 @@ export const SF_SYMBOLS_VECTORS: Record<string, RenderFn> = {
     />
   ),
 
-  // Apple Fitness Dumbbell (dumbbell.fill)
+  // Modern Diagonal Athletic Dumbbell (dumbbell.fill)
   'dumbbell.fill': ({ color }) => (
-    <G fill={color}>
-      {/* Left Plate Outer */}
-      <Rect x="2" y="7" width="3" height="10" rx="1.5" />
-      {/* Left Plate Inner */}
-      <Rect x="6" y="9" width="2.5" height="6" rx="1.2" />
-      {/* Central Handle Bar */}
-      <Rect x="8.5" y="11" width="7" height="2" rx="1" />
-      {/* Right Plate Inner */}
-      <Rect x="15.5" y="9" width="2.5" height="6" rx="1.2" />
-      {/* Right Plate Outer */}
-      <Rect x="19" y="7" width="3" height="10" rx="1.5" />
+    <G fill={color} rotation="-45" origin="12, 12">
+      {/* Left End Cap */}
+      <Rect x="1.5" y="9.2" width="2.2" height="5.6" rx="1.1" />
+      {/* Left Heavy Plate */}
+      <Rect x="4.5" y="6.2" width="3.4" height="11.6" rx="1.7" />
+      {/* Ergonomic Grip Bar */}
+      <Rect x="7.8" y="10.4" width="8.4" height="3.2" rx="1.2" />
+      {/* Right Heavy Plate */}
+      <Rect x="16.1" y="6.2" width="3.4" height="11.6" rx="1.7" />
+      {/* Right End Cap */}
+      <Rect x="20.3" y="9.2" width="2.2" height="5.6" rx="1.1" />
     </G>
   ),
   'dumbbell': ({ color, strokeWidth }) => (
-    <G stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" fill="none">
-      <Rect x="2" y="7" width="3" height="10" rx="1.5" />
-      <Rect x="6" y="9" width="2.5" height="6" rx="1.2" />
-      <Path d="M8.5 12H15.5" />
-      <Rect x="15.5" y="9" width="2.5" height="6" rx="1.2" />
-      <Rect x="19" y="7" width="3" height="10" rx="1.5" />
+    <G
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+      rotation="-45"
+      origin="12, 12"
+    >
+      <Rect x="1.8" y="9.5" width="2" height="5" rx="1" />
+      <Rect x="4.6" y="6.5" width="3.2" height="11" rx="1.5" />
+      <Path d="M7.8 12H16.2" />
+      <Rect x="16.2" y="6.5" width="3.2" height="11" rx="1.5" />
+      <Rect x="20.2" y="9.5" width="2" height="5" rx="1" />
     </G>
   ),
 
@@ -133,11 +141,22 @@ export const SF_SYMBOLS_VECTORS: Record<string, RenderFn> = {
     </G>
   ),
 
-  // Apple Intelligence / Bot (apple.intelligence)
+  // Modern AI Coach Assistant Emblem (apple.intelligence)
   'apple.intelligence': ({ color, strokeWidth }) => (
     <G fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M12 2L13.8 7.2C14.2 8.3 15.1 9.2 16.2 9.6L21.4 11.4C22.2 11.7 22.2 12.7 21.4 13L16.2 14.8C15.1 15.2 14.2 16.1 13.8 17.2L12 22.4C11.7 23.2 10.7 23.2 10.4 22.4L8.6 17.2C8.2 16.1 7.3 15.2 6.2 14.8L1 13C0.2 12.7 0.2 11.7 1 11.4L6.2 9.6C7.3 9.2 8.2 8.3 8.6 7.2L10.4 2C10.7 1.2 11.7 1.2 12 2Z" />
-      <Circle cx="12" cy="12" r="2.5" fill={color} stroke="none" />
+      {/* Top neural antenna */}
+      <Path d="M12 3.2V6.2" />
+      <Circle cx="12" cy="2.6" r="1.2" fill={color} stroke="none" />
+      {/* Sleek rounded visor head */}
+      <Rect x="4" y="6.5" width="16" height="12.5" rx="4.5" />
+      {/* Side ear nodes */}
+      <Path d="M2.2 11.2V14.3" />
+      <Path d="M21.8 11.2V14.3" />
+      {/* Glowing eyes */}
+      <Circle cx="9.2" cy="12.3" r="1.4" fill={color} stroke="none" />
+      <Circle cx="14.8" cy="12.3" r="1.4" fill={color} stroke="none" />
+      {/* Subtle coaching smile */}
+      <Path d="M9.6 15.8C10.4 16.5 13.6 16.5 14.4 15.8" />
     </G>
   ),
   'sparkles.bubble.fill': ({ color }) => (

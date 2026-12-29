@@ -96,7 +96,9 @@ export const BarcodeChoiceModal: React.FC<BarcodeChoiceModalProps> = ({
               onPress={() => {
                 triggerHaptic();
                 onClose();
-                onSelectCamera();
+                setTimeout(() => {
+                  onSelectCamera();
+                }, 150);
               }}
               activeOpacity={0.75}
               accessibilityRole="button"

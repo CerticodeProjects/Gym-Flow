@@ -336,8 +336,6 @@ export const NutritionScreen: React.FC = () => {
       {/* Header: Back Button & Title on the Same Row */}
       <View style={styles.headerRow}>
         <BackButton
-          style={styles.backButton}
-          color="#4ADE80"
           onPress={handleGoBack}
           accessibilityLabel="Go back to Dashboard"
         />

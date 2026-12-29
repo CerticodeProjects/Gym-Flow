@@ -7,7 +7,7 @@ import {
   TrendingUp,
   Droplets,
   Salad,
-  Sparkles,
+  Bot,
 } from '../icons';
 import { colors, typography, spacing } from '../../theme';
 
@@ -119,7 +119,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
           accessibilityRole="button"
           accessibilityLabel="AI Coach quick action"
         >
-          <Sparkles size={26} color={colors.purple} style={styles.quickActionIcon} />
+          <Bot size={26} color={colors.purple} style={styles.quickActionIcon} />
           <Text style={styles.quickActionTitle}>AI Coach</Text>
           <Text style={styles.quickActionSubtitle}>Assistant</Text>
         </TouchableOpacity>

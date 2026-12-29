@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -23,6 +23,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { typography } from '../theme';
 import { useAuthStore } from '../store/authStore';
+import { BarcodeChoiceModal } from './nutrition/BarcodeChoiceModal';
 
 type QuickActionsSheetProps = {
   visible: boolean;
@@ -48,6 +49,8 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
     user?.weight_kg &&
     user.weight_kg > 0
   );
+
+  const [showBarcodeChoice, setShowBarcodeChoice] = useState(false);
 
   // Entrance pop & fade animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -100,6 +103,13 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
       return;
     }
 
+    if (screen === 'BarcodeScannerScreen') {
+      setTimeout(() => {
+        setShowBarcodeChoice(true);
+      }, 180);
+      return;
+    }
+
     setTimeout(() => {
       navigation.navigate(screen, params);
     }, 120);
@@ -132,6 +142,7 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
   };
 
   return (
+    <>
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Animated.View
@@ -169,6 +180,21 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
         </Animated.View>
       </Pressable>
     </Modal>
+
+    <BarcodeChoiceModal
+      visible={showBarcodeChoice}
+      onClose={() => setShowBarcodeChoice(false)}
+      onSelectCamera={() => {
+        navigation.navigate('BarcodeScannerScreen', { mode: 'camera' });
+      }}
+      onSelectUpload={(imageUri) => {
+        navigation.navigate('BarcodeScannerScreen', {
+          mode: 'upload',
+          initialImageUri: imageUri,
+        });
+      }}
+    />
+    </>
   );
 };
 

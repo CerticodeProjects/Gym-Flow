@@ -91,31 +91,29 @@ describe('StreakScreen', () => {
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates to WorkoutHistoryScreen when clicking the history button in nav bar', async () => {
+  it('does not render workout history or start workout buttons', async () => {
     let renderer: any;
     await act(async () => {
       renderer = TestRenderer.create(<StreakScreen navigation={mockNavigation} />);
     });
 
-    const historyBtn = renderer.root.findByProps({ accessibilityLabel: 'View workout history' });
-    await act(async () => {
-      historyBtn.props.onPress();
-    });
-
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('WorkoutHistoryScreen');
+    expect(renderer.root.findAllByProps({ accessibilityLabel: 'View workout history' })).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ testID: 'start-workout-cta' })).toHaveLength(0);
   });
 
-  it('shows streak secured badge when worked out today', async () => {
+  it('renders the circular S M T W T F S This Week tracker and streak secured header', async () => {
     let renderer: any;
     await act(async () => {
       renderer = TestRenderer.create(<StreakScreen navigation={mockNavigation} />);
     });
 
     const allText = renderer.root.findAllByType('Text').map((t: any) => t.props.children).flat().join(' ');
-    expect(allText).toContain("Today's workout completed! Streak secured.");
+    expect(allText).toContain('This Week');
+    expect(allText).toContain('Streak secured today');
+    expect(allText).toContain('S M T W T F S');
   });
 
-  it('navigates to CatalogTab when user has not worked out today and clicks CTA', async () => {
+  it('renders check in prompt when user has not checked in today', async () => {
     (streakService.getStreakData as jest.Mock).mockImplementation(() => Promise.resolve({
       streakCount: 0,
       maxStreak: 0,
@@ -136,14 +134,7 @@ describe('StreakScreen', () => {
     });
 
     const allText = renderer.root.findAllByType('Text').map((t: any) => t.props.children).flat().join(' ');
-    expect(allText).toContain("Start Today's Workout");
-
-    const cta = renderer.root.findByProps({ testID: 'start-workout-cta' });
-    expect(cta).toBeDefined();
-    await act(async () => {
-      cta.props.onPress();
-    });
-
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('MainTabs', { screen: 'CatalogTab' });
+    expect(allText).toContain('Check in today');
+    expect(allText).not.toContain("Start Today's Workout");
   });
 });

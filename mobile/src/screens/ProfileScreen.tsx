@@ -328,36 +328,15 @@ export const ProfileScreen: React.FC = () => {
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.profileNameRow}
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              navigation.navigate('AccountDetailsScreen');
-            }}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="View and edit account profile"
-          >
+          <View style={styles.profileNameRow}>
             <Text style={styles.profileNameText} numberOfLines={1}>
               {user?.name || memberData?.name || 'Member'}
             </Text>
-          </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              navigation.navigate('AccountDetailsScreen');
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.profileEmailText}>
-              {user?.email || memberData?.email || 'member@gymflow.com'}
-            </Text>
-          </TouchableOpacity>
+          <Text style={styles.profileEmailText}>
+            {user?.email || memberData?.email || 'member@gymflow.com'}
+          </Text>
         </View>
 
         {/* Section 1: Preferences */}
@@ -384,33 +363,10 @@ export const ProfileScreen: React.FC = () => {
               ariaLabel="Workout reminders toggle"
             />
           </View>
-
-          <View style={styles.groupedDivider} />
-
-          {/* Workout Preferences */}
-          <TouchableOpacity
-            style={styles.groupedItem}
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              setIsWorkoutPrefOpen(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <Sliders size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
-            <View style={styles.groupedItemTextCol}>
-              <Text style={styles.groupedItemTitle}>Workout preferences</Text>
-              <Text style={styles.groupedItemSubtitle}>
-                {preferences?.weekly_workout_goal ?? 5}x/wk • {(preferences?.intensity ?? 'moderate').toUpperCase()} • {preferences?.workout_type ? preferences.workout_type.toUpperCase() : 'ALL'}
-              </Text>
-            </View>
-            <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
-          </TouchableOpacity>
         </View>
 
-        {/* Section 2: Account & Biometrics */}
-        <Text style={styles.sectionHeader}>Account & Calibration</Text>
+        {/* Section 2: Biometrics & Calibration */}
+        <Text style={styles.sectionHeader}>Calibration</Text>
         <View style={styles.groupedCard}>
           {/* Physical Calibration */}
           <TouchableOpacity
@@ -419,7 +375,7 @@ export const ProfileScreen: React.FC = () => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
-              navigation.navigate('ProfileSetup');
+              navigation.navigate('ProfileSetup', { fromSettings: true });
             }}
             activeOpacity={0.7}
           >
@@ -428,30 +384,9 @@ export const ProfileScreen: React.FC = () => {
               <Text style={styles.groupedItemTitle}>Biometrics & calibration</Text>
               <Text style={styles.groupedItemSubtitle}>
                 {user?.is_profile_completed
-                  ? 'Gender, weight & height calibrated'
+                  ? 'Update weight, height & calorie targets'
                   : 'Calibration required'}
               </Text>
-            </View>
-            <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
-          </TouchableOpacity>
-
-          <View style={styles.groupedDivider} />
-
-          {/* Account Details */}
-          <TouchableOpacity
-            style={styles.groupedItem}
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              navigation.navigate('AccountDetailsScreen');
-            }}
-            activeOpacity={0.7}
-          >
-            <UserIcon size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
-            <View style={styles.groupedItemTextCol}>
-              <Text style={styles.groupedItemTitle}>Account details</Text>
-              <Text style={styles.groupedItemSubtitle}>Name, email & phone number</Text>
             </View>
             <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
           </TouchableOpacity>
@@ -460,7 +395,7 @@ export const ProfileScreen: React.FC = () => {
         {/* Section 3: App, Legal & Support */}
         <Text style={styles.sectionHeader}>About & Legal</Text>
         <View style={styles.groupedCard}>
-          {/* Terms & Privacy */}
+          {/* Privacy Policy & Terms */}
           <TouchableOpacity
             style={styles.groupedItem}
             onPress={() => {
@@ -473,8 +408,8 @@ export const ProfileScreen: React.FC = () => {
           >
             <HelpCircle size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
             <View style={styles.groupedItemTextCol}>
-              <Text style={styles.groupedItemTitle}>Terms & privacy policy</Text>
-              <Text style={styles.groupedItemSubtitle}>User guidelines & safety</Text>
+              <Text style={styles.groupedItemTitle}>Privacy Policy & Terms</Text>
+              <Text style={styles.groupedItemSubtitle}>Data privacy, security & user guidelines</Text>
             </View>
             <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
           </TouchableOpacity>
@@ -498,12 +433,8 @@ export const ProfileScreen: React.FC = () => {
           <Text style={styles.logoutText}>Log Out</Text>
         </TouchableOpacity>
 
-        {/* Official GymFlow Brand Footer */}
+        {/* Version Footer (Logo and brand text removed per design spec) */}
         <View style={styles.brandFooter}>
-          <View style={styles.brandFooterLogoRow}>
-            <GymFlowLogo size={18} />
-            <GymFlowWordmark height={14} style={{ marginLeft: spacing.xs }} />
-          </View>
           <Text style={styles.brandFooterText}>v0.1.0 • Built for Peak Performance</Text>
         </View>
       </ScrollView>
@@ -674,7 +605,7 @@ export const ProfileScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* Help & Terms Modal */}
+      {/* Comprehensive Privacy Policy & Terms Modal */}
       <Modal
         visible={isHelpOpen}
         transparent
@@ -687,11 +618,11 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={1}
             onPress={() => setIsHelpOpen(false)}
           />
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { maxHeight: '84%' }]}>
             <View style={styles.modalDragHandle} />
 
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Terms & Privacy Policy</Text>
+              <Text style={styles.modalTitle}>Privacy Policy & Terms</Text>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
                 onPress={() => setIsHelpOpen(false)}
@@ -702,18 +633,52 @@ export const ProfileScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.legalBody}>
-              GymFlow is committed to protecting your biometric and workout telemetry. All training data is secured with local cryptographic integrity and end-to-end synchronization.
-            </Text>
-            <Text style={[styles.legalBody, { marginTop: 8 }]}>
-              By using GymFlow, you agree to our standard training liability waiver and gym etiquette policies.
-            </Text>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: 420 }}
+              contentContainerStyle={{ paddingBottom: 12 }}
+            >
+              <Text style={styles.legalSectionHeading}>1. Information We Collect</Text>
+              <Text style={styles.legalBody}>
+                GymFlow collects only the information necessary to personalize your athletic experience, including your account name, email address, profile photo (when signing in with Google), body metrics (gender, birthdate, height, weight, and fitness goals), custom workout routines, nutrition and water intake logs, and daily streak activity.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>2. How We Use Your Data</Text>
+              <Text style={styles.legalBody}>
+                Your biometrics are used solely to calculate basal metabolic rate (BMR), daily calorie and macronutrient targets (Mifflin-St Jeor equation), BMI indicators, hydration goals, and tailored AI Coach guidance. We never sell, rent, or trade your personal or health data to advertisers or data brokers.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>3. Offline-First Storage & Security</Text>
+              <Text style={styles.legalBody}>
+                GymFlow is engineered as an offline-first companion. Your workouts, meals, streaks, and preferences are stored locally on your device using SQLite, while authentication tokens and profile snapshots are protected using hardware-backed SecureStore encryption. Network synchronization uses scoped bearer tokens over HTTPS.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>4. Camera, Barcode & AI Processing</Text>
+              <Text style={styles.legalBody}>
+                Camera access is requested strictly when you choose to scan food barcodes or capture meals. Scanned food barcodes are queried against the open-source Open Food Facts database to retrieve nutrition labels. Messages sent to GymFlow AI Coach are processed only to generate your coaching response and are stored privately in your local chat history.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>5. Your Privacy Rights & Data Control</Text>
+              <Text style={styles.legalBody}>
+                You retain full ownership of your data. You can update your weight, height, and calorie calibration at any time, delete individual AI Coach conversations, archive or remove custom workouts, or sign out to clear active session tokens from your device. To request permanent account deletion or data export, contact support@gymflow.com.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>6. Health & Training Disclaimer</Text>
+              <Text style={styles.legalBody}>
+                GymFlow provides fitness, exercise, and nutritional estimates for informational and educational purposes only. It is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified physician or healthcare provider before starting any intense training program or significant dietary change.
+              </Text>
+
+              <Text style={styles.legalSectionHeading}>7. Terms of Use & Updates</Text>
+              <Text style={styles.legalBody}>
+                By using GymFlow, you agree to use the platform responsibly and acknowledge that you assume all risks associated with physical exercise. We may update this Privacy Policy and Terms periodically to reflect new features or legal requirements. Last updated: December 2026.
+              </Text>
+            </ScrollView>
 
             <TouchableOpacity
-              style={[styles.modalPrimaryBtn, { marginTop: 24 }]}
+              style={[styles.modalPrimaryBtn, { marginTop: 18 }]}
               onPress={() => setIsHelpOpen(false)}
             >
-              <Text style={styles.modalPrimaryBtnText}>Close</Text>
+              <Text style={styles.modalPrimaryBtnText}>I Understand</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1260,11 +1225,20 @@ const styles = StyleSheet.create({
   },
 
   // Legal
+  legalSectionHeading: {
+    fontSize: 13.5,
+    fontFamily: typography.fonts.headingBold,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginTop: 14,
+    marginBottom: 4,
+    letterSpacing: -0.15,
+  },
   legalBody: {
-    fontSize: typography.sizes.xs,
-    color: 'rgba(255, 255, 255, 0.70)',
-    lineHeight: 18,
-    marginBottom: 10,
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.72)',
+    lineHeight: 20,
+    marginBottom: 6,
   },
   licenseBadge: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',

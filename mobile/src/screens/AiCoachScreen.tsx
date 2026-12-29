@@ -15,7 +15,6 @@ import * as Crypto from 'expo-crypto';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import * as Speech from 'expo-speech';
-import { PrismBackground } from '../components/PrismBackground';
 import { TypewriterText } from '../components/TypewriterText';
 import { RainbowGlowWrapper } from '../components/RainbowGlowWrapper';
 import { AudioFrequencyWave } from '../components/AudioFrequencyWave';
@@ -288,6 +287,111 @@ const cleanMessageText = (raw: string): string => {
     .replace(/#{2,}/g, '')
     .trim();
 };
+
+/**
+ * Context-aware on-device AI Coach fallback so the app answers every fitness,
+ * nutrition, workout, and form question reliably even offline or on 4G without
+ * a reachable local backend server.
+ */
+function buildOfflineCoachReply(question: string, ctx: UserHealthContext): string {
+  const q = question.toLowerCase();
+  const weight = ctx.weight_kg || 70;
+  const calTarget = ctx.daily_calorie_target || 2200;
+  const calRemaining = Math.max(0, calTarget - ctx.calories_consumed_today);
+  const proteinMin = Math.round(weight * 1.6);
+  const proteinMax = Math.round(weight * 2.2);
+  const proteinTarget = Math.round(weight * 1.8);
+  const proteinRemaining = Math.max(0, proteinTarget - ctx.protein_g_today);
+  const waterTarget = ctx.water_target_ml || Math.round(weight * 35);
+  const goalLabel = (ctx.fitness_goal || 'build_muscle').replace(/_/g, ' ');
+
+  if (/\b(protein|macro|macros)\b/.test(q)) {
+    return [
+      `Based on your ${weight} kg body weight and ${goalLabel} goal, aim for ${proteinMin}–${proteinMax}g of protein per day (sweet spot: ~${proteinTarget}g).`,
+      `• Logged today: ${ctx.protein_g_today}g protein (${proteinRemaining}g remaining to hit ${proteinTarget}g).`,
+      `• Spread it across 3–4 meals of 30–45g each (chicken breast, eggs, Greek yogurt, lean beef, tuna, tofu, or whey).`,
+      `• Tip: Prioritize a high-protein meal within 2 hours after training to maximize muscle protein synthesis.`,
+    ].join('\n');
+  }
+
+  if (/\b(calor|deficit|surplus|bulk|cut|lose fat|lose weight|weight loss|bmi)\b/.test(q)) {
+    return [
+      `Your calibrated daily calorie target is ${calTarget} kcal (BMI: ${ctx.bmi ?? 'N/A'}, goal: ${goalLabel}).`,
+      `• Consumed today: ${ctx.calories_consumed_today} kcal (${calRemaining} kcal left today).`,
+      `• Macros logged: ${ctx.protein_g_today}g protein • ${ctx.carbs_g_today}g carbs • ${ctx.fat_g_today}g fat.`,
+      `• For steady progress: stay within ±100 kcal of your target, keep protein near ${proteinTarget}g, and hit 7,000–10,000 steps daily.`,
+    ].join('\n');
+  }
+
+  if (/\b(split|routine|program|schedule|4-day|4 day|3-day|5-day|push pull|upper lower)\b/.test(q)) {
+    return [
+      `Here is a balanced 4-Day Upper / Lower Hypertrophy Split:`,
+      `• Day 1 — Upper A (Strength): Barbell Bench Press 4×6–8, Bent-Over Row 4×8–10, Overhead Press 3×8–10, Lat Pulldown 3×10–12, Face Pulls 3×15.`,
+      `• Day 2 — Lower A (Quad Focus): Back Squat 4×6–8, Romanian Deadlift 3×8–10, Bulgarian Split Squat 3×10/leg, Standing Calf Raise 4×12–15.`,
+      `• Day 3 — Rest / Active Recovery (walk + mobility).`,
+      `• Day 4 — Upper B (Hypertrophy): Incline Dumbbell Press 4×8–12, Seated Cable Row 4×10–12, Lateral Raises 4×12–15, Bicep Curls 3×12, Tricep Pushdowns 3×12.`,
+      `• Day 5 — Lower B (Posterior): Deadlift or Hip Thrust 4×6–8, Leg Press 3×10–12, Hamstring Curl 3×12, Hanging Leg Raises 3×12–15.`,
+      `• Progression rule: When you hit the top of the rep range with clean form, add 2.5 kg next session.`,
+    ].join('\n');
+  }
+
+  if (/\b(squat|depth|knee|ankle|hip)\b/.test(q)) {
+    return [
+      `To improve your squat depth safely and consistently:`,
+      `• Ankle mobility: Do 2×10 knee-to-wall ankle dorsiflexion drills before squatting, or elevate your heels on 2.5 kg plates / squat shoes.`,
+      `• Stance & toe angle: Try shoulder-width stance with toes pointed out 15–30° so your hips have room to drop between your knees.`,
+      `• Brace first: Take a deep belly breath into your ribs, brace tight, and initiate by unlocking hips and knees together.`,
+      `• Tempo practice: Add 3-second eccentric goblet squats (3×8) with a 2-second pause at the bottom to build control at full depth.`,
+    ].join('\n');
+  }
+
+  if (/\b(pre-workout|pre workout|snack|before workout|post workout|post-workout|meal|eat|food)\b/.test(q)) {
+    return [
+      `Great pre-workout snack ideas (eat 45–90 minutes before training):`,
+      `• Banana + 1 tbsp peanut butter or a scoop of whey (fast carbs + light protein).`,
+      `• Greek yogurt with berries and honey (20g+ protein, easy digestion).`,
+      `• Oatmeal with sliced banana and a pinch of salt (sustained energy + pump).`,
+      `• 2 rice cakes with turkey slices or honey (light option if training in 30 mins).`,
+      `• Keep fat and heavy fiber low right before lifting so your stomach feels light.`,
+    ].join('\n');
+  }
+
+  if (/\b(water|hydrat|drink)\b/.test(q)) {
+    const remainingWater = Math.max(0, waterTarget - ctx.water_intake_ml_today);
+    return [
+      `Your daily hydration target is ${waterTarget} ml based on your ${weight} kg body weight.`,
+      `• Logged today: ${ctx.water_intake_ml_today} ml (${remainingWater} ml remaining).`,
+      `• Aim for 500 ml upon waking, 500–750 ml during your workout, and steady sips with each meal.`,
+    ].join('\n');
+  }
+
+  if (/\b(bench|chest|deadlift|back|shoulder|bicep|tricep|arm|leg|abs|core|cardio|hiit)\b/.test(q)) {
+    return [
+      `Here's how to get the most out of that muscle group:`,
+      `• Start with 1–2 compound lifts for 3–4 sets of 6–10 reps (resting 2–3 minutes between heavy sets).`,
+      `• Follow with 2–3 isolation exercises for 3 sets of 10–15 reps, controlling a 2–3 second lowering phase.`,
+      `• Train each muscle group 2× per week (10–16 total hard sets/week) and stop 1–2 reps shy of failure (RPE 8–9).`,
+      `• Want a specific exercise list or set/rep scheme? Tell me which equipment you have!`,
+    ].join('\n');
+  }
+
+  if (/\b(sleep|recover|sore|rest|streak|progress|motivation)\b/.test(q)) {
+    return [
+      `Recovery is where muscle and strength actually grow:`,
+      `• Target 7–9 hours of quality sleep and hit your ${proteinTarget}g daily protein goal.`,
+      `• Light walking (20–30 min) and dynamic stretching speed up soreness recovery better than total bed rest.`,
+      `• Your current weekly check-in: ${ctx.workouts_this_week} workouts this week and a ${ctx.current_streak_days}-day streak. Keep stacking consistent days!`,
+    ].join('\n');
+  }
+
+  return [
+    `Here is your GymFlow Coach game plan for "${question.trim()}":`,
+    `• Daily target: ${calTarget} kcal (${calRemaining} kcal remaining) and ~${proteinTarget}g protein (${ctx.protein_g_today}g logged today).`,
+    `• Hydration: ${ctx.water_intake_ml_today} / ${waterTarget} ml logged today.`,
+    `• Training focus (${goalLabel}): Stick to progressive overload — track your weights and add 1–2 reps or 2.5 kg whenever a set feels controlled.`,
+    `• Ask me specifically about protein, calories, a 4-day split, squat/bench/deadlift form, or pre-workout meals and I'll break it down step by step!`,
+  ].join('\n');
+}
 
 // Retain active utterance reference to prevent Chrome garbage-collection pause
 let currentUtterance: SpeechSynthesisUtterance | null = null;
@@ -1221,20 +1325,33 @@ export const AiCoachScreen: React.FC = () => {
       listRef.current?.scrollToEnd({ animated: true });
     }, 30);
 
+    let latestContext: UserHealthContext | null = null;
     try {
       // Gather latest health & nutrition context right before sending
-      const latestContext = await gatherUserHealthContext(user);
+      latestContext = await gatherUserHealthContext(user);
       setContext(latestContext);
 
-      const res = await apiClient.post<{ content: string }>('/api/v1/chat', {
-        messages: [
-          ...messages.slice(-10).map(m => ({ role: m.role, content: m.content })),
-          { role: 'user', content: text },
-        ],
-        user_context: latestContext,
-      });
+      let responseText = '';
+      try {
+        const res = await apiClient.post<{ content: string }>(
+          '/api/v1/chat',
+          {
+            messages: [
+              ...messages.slice(-10).map(m => ({ role: m.role, content: m.content })),
+              { role: 'user', content: text },
+            ],
+            user_context: latestContext,
+          },
+          { timeout: 6000 }
+        );
+        responseText = cleanMessageText(res.data?.content || '');
+      } catch (apiErr) {
+        console.warn('[AiCoach] Backend unreachable, using on-device coach engine:', apiErr);
+      }
 
-      const responseText = cleanMessageText(res.data?.content || "No response received.");
+      if (!responseText) {
+        responseText = buildOfflineCoachReply(text, latestContext);
+      }
 
       const aiMsg: ChatMsg = {
         id: Crypto.randomUUID(),
@@ -1256,17 +1373,42 @@ export const AiCoachScreen: React.FC = () => {
       );
     } catch (err) {
       console.error('[AiCoach] getResponse:', err);
-      const errMsg: ChatMsg = {
+      const fallbackText = buildOfflineCoachReply(
+        text,
+        latestContext || {
+          weight_kg: user?.weight_kg ?? 70,
+          height_cm: user?.height_cm ?? 175,
+          gender: user?.gender ?? 'male',
+          age: null,
+          bmi: null,
+          fitness_goal: user?.fitness_goal ?? 'build_muscle',
+          weekly_workout_goal: 4,
+          intensity: 'moderate',
+          daily_calorie_target: user?.daily_calorie_target ?? 2200,
+          calories_consumed_today: 0,
+          protein_g_today: 0,
+          carbs_g_today: 0,
+          fat_g_today: 0,
+          meals_logged_today: [],
+          water_intake_ml_today: 0,
+          water_target_ml: 2500,
+          recent_workouts: [],
+          workouts_this_week: 0,
+          current_streak_days: 0,
+        }
+      );
+      const aiMsg: ChatMsg = {
         id: Crypto.randomUUID(),
         role: 'assistant',
-        content: "Sorry, I couldn't process that right now. Please try again.",
+        content: fallbackText,
         timestamp: new Date().toISOString(),
       };
-      setActiveTypingMsgId(errMsg.id);
-      setMessages(prev => [...prev, errMsg]);
-      setSpeakingMsgId(errMsg.id);
+      setActiveTypingMsgId(aiMsg.id);
+      setMessages(prev => [...prev, aiMsg]);
+      await saveMessage(aiMsg);
+      setSpeakingMsgId(aiMsg.id);
       speakWithWebSpeech(
-        errMsg.content,
+        aiMsg.content,
         () => setIsSpeaking(true),
         () => {
           setIsSpeaking(false);
@@ -1327,22 +1469,6 @@ export const AiCoachScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Luminous Animated 3D Prism Background */}
-      <PrismBackground
-        height={3.5}
-        baseWidth={5.5}
-        animationType="rotate"
-        glow={1}
-        noise={0.3}
-        transparent={true}
-        scale={1.0}
-        offset={{ x: 0, y: -310 }}
-        hueShift={0}
-        colorFrequency={1}
-        bloom={1}
-        timeScale={0.5}
-      />
-
       {/* Header */}
       <View style={styles.header}>
         <BackButton
@@ -2007,32 +2133,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   sidebarBackdrop:       {
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    ...(Platform.OS === 'web' ? {
-      backdropFilter: 'blur(16px)',
-      WebkitBackdropFilter: 'blur(16px)',
-    } as any : {}),
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
   },
   sidebarContent:        {
     width: SIDEBAR_WIDTH,
     height: '100%',
-    backgroundColor: 'rgba(28, 28, 30, 0.75)',
+    backgroundColor: '#111114',
     borderRightWidth: 1,
-    borderRightColor: 'rgba(255, 255, 255, 0.1)',
+    borderRightColor: 'rgba(255, 255, 255, 0.12)',
     borderTopRightRadius: 20,
     borderBottomRightRadius: 20,
-    paddingTop: Platform.OS === 'ios' ? 52 : 22,
+    paddingTop: Platform.OS === 'ios' ? 52 : 24,
     zIndex: 10,
     shadowColor: '#000000',
     shadowOffset: { width: 10, height: 0 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.65,
     shadowRadius: 30,
-    elevation: 16,
+    elevation: 20,
     overflow: 'hidden',
-    ...(Platform.OS === 'web' ? {
-      backdropFilter: 'blur(25px)',
-      WebkitBackdropFilter: 'blur(25px)',
-    } as any : {}),
   },
   sidebarHeader:         {
     flexDirection: 'row',

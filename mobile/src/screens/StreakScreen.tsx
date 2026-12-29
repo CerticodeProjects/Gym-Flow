@@ -11,10 +11,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Flame, Calendar } from '../components/icons';
+import { Check } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import * as Haptics from 'expo-haptics';
-import { colors, typography, spacing } from '../theme';
+import { typography } from '../theme';
 import { getStreakData, StreakData } from '../services/streakService';
 import { getSyncRepository } from '../sync/SyncRepository';
 
@@ -68,21 +68,6 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
     navigation.goBack();
   };
 
-  const handleStartWorkout = () => {
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch {}
-    // Route to the CatalogTab within MainTabs
-    navigation.navigate('MainTabs', { screen: 'CatalogTab' });
-  };
-
-  const handleOpenHistory = () => {
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
-    navigation.navigate('WorkoutHistoryScreen');
-  };
-
   const streakCount = streakData?.streakCount ?? 0;
   const streakTitle = streakData?.headline ?? (streakCount === 1 ? 'Day Streak!' : 'Days Streak!');
   const streakSubtitle =
@@ -101,20 +86,11 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
       {/* Top Navigation Bar */}
       <View style={styles.navBar}>
         <BackButton
-          style={styles.backButton}
           onPress={handleBack}
           accessibilityLabel="Go back"
         />
         <Text style={styles.navTitle}>Daily Streak</Text>
-        <TouchableOpacity
-          style={styles.historyNavBtn}
-          onPress={handleOpenHistory}
-          accessibilityRole="button"
-          accessibilityLabel="View workout history"
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Calendar size={20} color="#FFFFFF" />
-        </TouchableOpacity>
+        <View style={styles.navSpacer} />
       </View>
 
       <ScrollView
@@ -166,84 +142,47 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Week Days Tracker Carousel / Row */}
+        {/* Week Days Tracker Row (Clean Circle + Checkmark UI) */}
         <View style={styles.weekCalendarSection}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionHeaderTitle}>This Week</Text>
             <Text style={styles.sectionHeaderSubtitle}>
-              {workedOutToday ? 'Streak secured today' : 'Session pending today'}
+              {workedOutToday ? 'Streak secured today' : 'Check in today'}
             </Text>
           </View>
 
-          <View style={styles.weekDaysRow}>
-            {weekDays.map((item) => {
-              const dayNum = item.dateKey ? item.dateKey.split('-')[2] : '';
-              const dayNumInt = dayNum ? parseInt(dayNum, 10) : '';
-
-              return (
-                <View key={item.day} style={styles.dayCol}>
-                  {/* Weekday Name Label */}
-                  <Text
-                    style={[
-                      styles.dayNameText,
-                      item.active && styles.dayNameTextActive,
-                      item.isToday && styles.dayNameTextToday,
-                    ]}
-                  >
-                    {item.day}
-                  </Text>
-
-                  {/* Vertical Day Capsule Pill */}
-                  <View
-                    style={[
-                      styles.dayCapsule,
-                      item.active ? styles.dayCapsuleActive : styles.dayCapsuleInactive,
-                      item.isToday && styles.dayCapsuleToday,
-                    ]}
-                  >
-                    {item.active ? (
-                      <Image
-                        source={require('../../assets/gif/Fire Streak Orange.gif')}
-                        style={styles.capsuleFlameGif}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <Flame size={18} color="rgba(255, 255, 255, 0.16)" />
-                    )}
+          <View style={styles.weekCard}>
+            <View style={styles.weekDaysRow}>
+              {weekDays.map((item) => {
+                const singleLetter = item.day ? item.day.charAt(0).toUpperCase() : '';
+                return (
+                  <View key={item.day} style={styles.dayCol}>
                     <Text
                       style={[
-                        styles.dayNumberText,
-                        item.active && styles.dayNumberTextActive,
-                        item.isToday && styles.dayNumberTextToday,
+                        styles.dayNameText,
+                        item.active && styles.dayNameTextActive,
+                        item.isToday && styles.dayNameTextToday,
                       ]}
                     >
-                      {dayNumInt}
+                      {singleLetter}
                     </Text>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
 
-          {/* Action / Status Badge */}
-          {workedOutToday ? (
-            <View style={styles.todayCompletedBadge}>
-              <View style={styles.todayCompletedDot} />
-              <Text style={styles.todayCompletedText}>
-                Today&apos;s workout completed! Streak secured.
-              </Text>
+                    <View
+                      style={[
+                        styles.dayCircle,
+                        item.active ? styles.dayCircleActive : styles.dayCircleInactive,
+                        item.isToday && !item.active && styles.dayCircleTodayOutline,
+                      ]}
+                    >
+                      {item.active ? (
+                        <Check size={18} color="#FFFFFF" strokeWidth={3} />
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
             </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.workoutCtaButton}
-              activeOpacity={0.8}
-              onPress={handleStartWorkout}
-              testID="start-workout-cta"
-            >
-              <Flame size={20} color="#000000" />
-              <Text style={styles.workoutCtaText}>Start Today&apos;s Workout</Text>
-            </TouchableOpacity>
-          )}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -268,37 +207,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     zIndex: 10,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Platform.OS === 'web' ? 'rgba(22, 22, 26, 0.65)' : '#161616',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-        } as any)
-      : {}),
-  },
-  historyNavBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Platform.OS === 'web' ? 'rgba(22, 22, 26, 0.65)' : '#161616',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-        } as any)
-      : {}),
+  navSpacer: {
+    width: 38,
+    height: 38,
   },
   navTitle: {
     fontFamily: typography.fonts.headingBold,
@@ -438,6 +349,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     marginBottom: 28,
   },
+  weekCard: {
+    backgroundColor: '#121214',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 20,
+    paddingVertical: 18,
+    paddingHorizontal: 14,
+  },
   weekDaysRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -445,109 +364,43 @@ const styles = StyleSheet.create({
   },
   dayCol: {
     alignItems: 'center',
-    gap: 6,
+    gap: 10,
   },
   dayNameText: {
     fontFamily: typography.fonts.headingBold,
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#52525B',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#71717A',
   },
   dayNameTextActive: {
-    color: '#D4D4D8',
+    color: '#A1A1AA',
   },
   dayNameTextToday: {
-    color: '#FF7A00',
+    color: '#FFFFFF',
     fontWeight: '800',
   },
-  dayCapsule: {
-    width: 44,
-    height: 64,
-    borderRadius: 16,
+  dayCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    paddingVertical: 4,
-    gap: 3,
   },
-  dayCapsuleActive: {
-    backgroundColor: '#1C130D',
-    borderColor: 'rgba(255, 122, 0, 0.4)',
-  },
-  dayCapsuleToday: {
-    backgroundColor: '#26180E',
-    borderColor: '#FF7A00',
-    shadowColor: '#FF6B00',
+  dayCircleActive: {
+    backgroundColor: '#FFA01C',
+    shadowColor: '#FFA01C',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.35,
-    shadowRadius: 8,
+    shadowRadius: 6,
     elevation: 4,
   },
-  dayCapsuleInactive: {
-    backgroundColor: '#121214',
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+  dayCircleInactive: {
+    backgroundColor: '#1C1C1E',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
-  dayNumberText: {
-    fontFamily: typography.fonts.body,
-    fontSize: 11,
-    color: '#52525B',
-    fontWeight: '600',
-  },
-  dayNumberTextActive: {
-    color: '#E4E4E7',
-  },
-  dayNumberTextToday: {
-    color: '#FF7A00',
-    fontWeight: '800',
-  },
-
-  // Dynamic Call to action / Status banner
-  todayCompletedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    backgroundColor: 'rgba(52, 199, 89, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(52, 199, 89, 0.3)',
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginTop: 20,
-  },
-  todayCompletedDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#34C759',
-  },
-  todayCompletedText: {
-    fontFamily: typography.fonts.body,
-    fontSize: 13.5,
-    color: '#34C759',
-    fontWeight: '600',
-  },
-  workoutCtaButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#FF7A00',
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    marginTop: 20,
-    shadowColor: '#FF7A00',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  workoutCtaText: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#000000',
-    letterSpacing: -0.2,
+  dayCircleTodayOutline: {
+    borderColor: '#FFA01C',
+    borderWidth: 1.5,
   },
 });

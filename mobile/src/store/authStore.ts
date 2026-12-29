@@ -18,6 +18,46 @@ export const SECURE_STORE_FITNESS_GOAL_KEY = 'gymflow_fitness_goal_';
 export const SECURE_STORE_USER_PHOTO_KEY = 'gymflow_user_photo_';
 export const SECURE_STORE_USER_NAME_KEY = 'gymflow_user_name_';
 export const SECURE_STORE_USER_EMAIL_KEY = 'gymflow_user_email_';
+export const SECURE_STORE_USER_PROFILE_KEY = 'gymflow_user_profile_';
+
+async function persistUserProfileSnapshot(user: User): Promise<void> {
+  if (!user?.id) return;
+  try {
+    const snapshot = {
+      name: user.name,
+      email: user.email,
+      photo_url: user.photo_url,
+      gender: user.gender,
+      birthdate: user.birthdate,
+      height_cm: user.height_cm,
+      weight_kg: user.weight_kg,
+      body_type: user.body_type,
+      fitness_level: user.fitness_level,
+      fitness_goal: user.fitness_goal,
+      training_type: user.training_type,
+      days_per_week: user.days_per_week,
+      daily_calorie_target: user.daily_calorie_target,
+      is_profile_completed: user.is_profile_completed,
+    };
+    await SecureStore.setItemAsync(
+      `${SECURE_STORE_USER_PROFILE_KEY}${user.id}`,
+      JSON.stringify(snapshot)
+    );
+  } catch {
+    // Ignore storage error in unsupported environments
+  }
+}
+
+async function readUserProfileSnapshot(userId: string | number): Promise<Partial<User> | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(`${SECURE_STORE_USER_PROFILE_KEY}${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Partial<User>) : null;
+  } catch {
+    return null;
+  }
+}
 
 interface AuthState {
   token: string | null;
@@ -57,7 +97,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // In non-supported environments, ignore
     }
 
-    let isCompleted = user.is_profile_completed;
+    const storedSnapshot = await readUserProfileSnapshot(user.id);
+
+    let isCompleted = user.is_profile_completed ?? storedSnapshot?.is_profile_completed;
     if (isCompleted === undefined) {
       try {
         const stored = await SecureStore.getItemAsync(`${SECURE_STORE_PROFILE_COMPLETED_KEY}${user.id}`);
@@ -75,7 +117,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     }
 
-    let fitnessGoal = user.fitness_goal;
+    let fitnessGoal = user.fitness_goal || storedSnapshot?.fitness_goal;
     if (!fitnessGoal) {
       try {
         const storedGoal = await SecureStore.getItemAsync(`${SECURE_STORE_FITNESS_GOAL_KEY}${user.id}`);
@@ -94,10 +136,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     const resolvedUser: User = {
+      ...(storedSnapshot || {}),
       ...user,
+      gender: user.gender ?? storedSnapshot?.gender,
+      birthdate: user.birthdate ?? storedSnapshot?.birthdate,
+      height_cm: user.height_cm ?? storedSnapshot?.height_cm,
+      weight_kg: user.weight_kg ?? storedSnapshot?.weight_kg,
+      body_type: user.body_type ?? storedSnapshot?.body_type,
+      fitness_level: user.fitness_level ?? storedSnapshot?.fitness_level,
+      training_type: user.training_type ?? storedSnapshot?.training_type,
+      days_per_week: user.days_per_week ?? storedSnapshot?.days_per_week,
+      daily_calorie_target: user.daily_calorie_target ?? storedSnapshot?.daily_calorie_target,
       ...(isCompleted !== undefined ? { is_profile_completed: isCompleted } : {}),
       ...(fitnessGoal !== undefined ? { fitness_goal: fitnessGoal } : {}),
     };
+
+    await persistUserProfileSnapshot(resolvedUser);
 
     const prevUserId = get().user?.id;
     if (prevUserId && prevUserId !== user.id) {
@@ -128,6 +182,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
 
     await useCustomWorkoutsStore.getState().hydrateForUser(resolvedUser.id);
+    void import('../services/streakService')
+      .then((m) => m.recordDailyCheckIn(resolvedUser.id))
+      .catch(() => {});
   },
 
   updateUser: async (partialUser: Partial<User>) => {
@@ -174,6 +231,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Ignore
       }
     }
+    await persistUserProfileSnapshot(updatedUser);
     set({ user: updatedUser });
   },
 
@@ -250,13 +308,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           }
         }
 
+        const storedSnapshot = userId ? await readUserProfileSnapshot(userId) : null;
+        if (storedSnapshot?.is_profile_completed) {
+          isCompleted = true;
+        }
+        if (!fitnessGoal && storedSnapshot?.fitness_goal) {
+          fitnessGoal = storedSnapshot.fitness_goal;
+        }
+
         const currentUser = get().user;
         const initialUser: User = currentUser || (userId ? {
+          ...(storedSnapshot || {}),
           id: Number(userId),
-          name: storedName || 'Member',
-          email: storedEmail || undefined,
+          name: storedName || storedSnapshot?.name || 'Member',
+          email: storedEmail || storedSnapshot?.email || undefined,
           role: 'member',
-          photo_url: storedPhoto || undefined,
+          photo_url: storedPhoto || storedSnapshot?.photo_url || undefined,
           is_profile_completed: isCompleted,
           ...(fitnessGoal ? { fitness_goal: fitnessGoal } : {}),
         } : null as any);
@@ -270,22 +337,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         if (userId) {
           void useCustomWorkoutsStore.getState().hydrateForUser(userId);
+          void import('../services/streakService')
+            .then((m) => m.recordDailyCheckIn(userId))
+            .catch(() => {});
         }
 
         // Background sync to fetch fresh profile & Google photo from backend
+        // Never overwrite locally saved biometrics or completed state with empty remote values
         try {
           const { apiClient } = await import('../api/client');
-          apiClient.get('/api/v1/member/profile').then((res) => {
+          apiClient.get('/api/v1/member/profile', { timeout: 5000 }).then((res) => {
             if (res.data) {
+              const latest = get().user;
               get().updateUser({
-                name: res.data.name,
-                email: res.data.email,
-                photo_url: res.data.photo_url,
-                gender: res.data.gender,
-                birthdate: res.data.birthdate,
-                weight_kg: res.data.weight_kg,
-                height_cm: res.data.height_cm,
-                is_profile_completed: res.data.is_profile_completed,
+                name: res.data.name || latest?.name,
+                email: res.data.email || latest?.email,
+                photo_url: res.data.photo_url || latest?.photo_url,
+                gender: res.data.gender || latest?.gender,
+                birthdate: res.data.birthdate || latest?.birthdate,
+                weight_kg: res.data.weight_kg ?? latest?.weight_kg,
+                height_cm: res.data.height_cm ?? latest?.height_cm,
+                is_profile_completed: Boolean(res.data.is_profile_completed || latest?.is_profile_completed),
               });
             }
           }).catch(() => {});

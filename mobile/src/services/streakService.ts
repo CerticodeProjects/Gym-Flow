@@ -194,18 +194,93 @@ export function computeStreakFromDates(
   };
 }
 
+// In-memory daily check-in cache keyed by user_id (survives transient SQLite lock/web)
+const memoryCheckInDates = new Map<string, Set<string>>();
+
 /**
- * Fetches all workout completion dates from SQLite (ProgressEntry) + local memory store,
- * and calculates the full dynamic StreakData.
+ * Records today's daily login / active check-in for the user in SQLite + memory
+ * so logging into the app immediately counts toward the daily streak.
+ */
+export async function recordDailyCheckIn(
+  userId?: string | number | null,
+  referenceDate: Date = new Date()
+): Promise<void> {
+  const uid = userId ? String(userId) : 'default';
+  const todayKey = toLocalDateKey(referenceDate);
+  if (!todayKey) return;
+
+  if (!memoryCheckInDates.has(uid)) {
+    memoryCheckInDates.set(uid, new Set());
+  }
+  memoryCheckInDates.get(uid)!.add(todayKey);
+
+  try {
+    const db = await getDatabase();
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS DailyCheckIn (
+        user_id TEXT NOT NULL,
+        date_key TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (user_id, date_key)
+      );
+    `);
+    await db.runAsync(
+      `INSERT OR IGNORE INTO DailyCheckIn (user_id, date_key) VALUES (?, ?)`,
+      [uid, todayKey]
+    );
+  } catch {
+    // Graceful fallback — in-memory cache still preserves today's check-in
+  }
+}
+
+/**
+ * Fetches all activity dates (daily check-ins, workouts, nutrition logs, water logs)
+ * from SQLite + local memory stores, and calculates the full dynamic StreakData.
  */
 export async function getStreakData(): Promise<StreakData> {
   const completionTimestamps: string[] = [];
-  const currentUser = useAuthStore.getState().user;
+  const authState = useAuthStore.getState();
+  const currentUser = authState.user;
   const currentUserId = currentUser?.id ? String(currentUser.id) : null;
 
-  // 1. Fetch from SQLite
+  // Record today's active session check-in automatically for logged-in users
+  if (authState.isAuthenticated || currentUserId) {
+    await recordDailyCheckIn(currentUserId);
+  }
+
+  // Include in-memory check-in dates for this user
+  const memKey = currentUserId || 'default';
+  const memDates = memoryCheckInDates.get(memKey);
+  if (memDates) {
+    for (const dateKey of memDates) {
+      completionTimestamps.push(`${dateKey}T12:00:00`);
+    }
+  }
+
+  // 1. Fetch from SQLite (DailyCheckIn, ProgressEntry, NutritionEntry, WaterIntakeEntry)
   try {
     const db = await getDatabase();
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS DailyCheckIn (
+        user_id TEXT NOT NULL,
+        date_key TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+        PRIMARY KEY (user_id, date_key)
+      );
+    `);
+
+    try {
+      const checkInRows = await db.getAllAsync<{ date_key: string }>(
+        `SELECT date_key FROM DailyCheckIn WHERE user_id = ?`,
+        [memKey]
+      );
+      for (const row of checkInRows || []) {
+        if (row.date_key) {
+          completionTimestamps.push(`${row.date_key}T12:00:00`);
+        }
+      }
+    } catch {}
+
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS ProgressEntry (
         id TEXT PRIMARY KEY NOT NULL,
@@ -235,7 +310,7 @@ export async function getStreakData(): Promise<StreakData> {
       );
     } catch {}
 
-    // Fetch entries, filtering out mock seed data and ensuring current user scoping
+    // Fetch workout entries, filtering out mock seed data and ensuring current user scoping
     let rows: { completed_at: string }[] = [];
     if (currentUserId) {
       rows = await db.getAllAsync<{ completed_at: string }>(
@@ -262,6 +337,29 @@ export async function getStreakData(): Promise<StreakData> {
         }
       }
     }
+
+    // Also include days where the user logged nutrition or water intake
+    try {
+      const nutritionDates = await db.getAllAsync<{ date_key: string }>(
+        `SELECT DISTINCT date_key FROM NutritionEntry WHERE date_key IS NOT NULL`
+      );
+      for (const row of nutritionDates || []) {
+        if (row.date_key) {
+          completionTimestamps.push(`${row.date_key}T12:00:00`);
+        }
+      }
+    } catch {}
+
+    try {
+      const waterDates = await db.getAllAsync<{ date_key: string }>(
+        `SELECT DISTINCT date_key FROM WaterIntakeEntry WHERE date_key IS NOT NULL`
+      );
+      for (const row of waterDates || []) {
+        if (row.date_key) {
+          completionTimestamps.push(`${row.date_key}T12:00:00`);
+        }
+      }
+    } catch {}
   } catch {
     // If DB is unavailable or in memory, proceed with store
   }

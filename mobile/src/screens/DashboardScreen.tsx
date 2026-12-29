@@ -210,6 +210,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

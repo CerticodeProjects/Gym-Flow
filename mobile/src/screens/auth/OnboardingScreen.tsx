@@ -956,7 +956,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
           <View style={styles.header}>
             <View style={styles.navBar}>
               <BackButton
-                style={styles.backButton}
                 onPress={handleBack}
                 accessibilityLabel="Go back"
               />

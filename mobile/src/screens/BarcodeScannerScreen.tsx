@@ -335,15 +335,56 @@ export const BarcodeScannerScreen: React.FC = () => {
 
   // Camera Scanning & Result View (only rendered when mode === 'camera')
   if (isCameraMode) {
+    // Wait until Android/iOS camera permission is granted before mounting CameraView
+    if (!permission?.granted) {
+      return (
+        <SafeAreaView style={styles.container}>
+          <View style={styles.uploadContainer}>
+            <View style={styles.uploadHeader}>
+              <BackButton
+                onPress={() => navigation.goBack()}
+                accessibilityLabel="Back"
+              />
+              <Text style={styles.headerTitleText}>Barcode Scanner</Text>
+              <View style={{ width: 40 }} />
+            </View>
+
+            <View style={styles.uploadBody}>
+              <View style={styles.emptyCard}>
+                <View style={styles.emptyIconCircle}>
+                  <Camera color="#4ADE80" size={34} />
+                </View>
+                <Text style={styles.emptyCardTitle}>Camera Access Needed</Text>
+                <Text style={styles.emptyCardSubtitle}>
+                  Allow GymFlow to open your phone camera to scan food barcodes in real time.
+                </Text>
+                <TouchableOpacity
+                  style={styles.chooseFileBtn}
+                  onPress={async () => {
+                    await requestPermission();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.chooseFileBtnText}>Enable Camera</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View />
+          </View>
+        </SafeAreaView>
+      );
+    }
+
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.cameraContainer}>
           <CameraView
+            key="live-barcode-camera"
             style={styles.camera}
             facing="back"
             enableTorch={torch}
             barcodeScannerSettings={{
-              barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'],
+              barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'],
             }}
             onBarcodeScanned={phase === 'scanning' ? handleBarcodeScanned : undefined}
           />

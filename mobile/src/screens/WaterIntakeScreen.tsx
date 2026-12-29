@@ -253,8 +253,6 @@ export const WaterIntakeScreen: React.FC = () => {
         {/* Header: Back Button & Title on the Same Row */}
         <View style={styles.headerRow}>
           <BackButton
-            style={styles.backButton}
-            color="#0FB6EB"
             onPress={handleGoBack}
             accessibilityLabel="Go back"
           />
@@ -301,8 +299,6 @@ export const WaterIntakeScreen: React.FC = () => {
       {/* Header: Back Button & Title on the Same Row */}
       <View style={styles.headerRow}>
         <BackButton
-          style={styles.backButton}
-          color="#0FB6EB"
           onPress={handleGoBack}
           accessibilityLabel="Go back"
         />

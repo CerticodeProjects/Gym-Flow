@@ -96,9 +96,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ route, navigation 
       is_profile_completed: true,
     };
 
+    // Persist auth immediately so "Get Started" responds without blocking on network timeouts
+    await useAuthStore.getState().setAuth(token, user, false);
+
     if (token && token !== 'gymflow-token') {
-      try {
-        await apiClient.patch(
+      void apiClient
+        .patch(
           '/api/v1/member/profile',
           {
             name: user.name,
@@ -109,14 +112,16 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ route, navigation 
             training_type: user.training_type,
             is_profile_completed: true,
           },
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-      } catch {
-        // Offline or demo fallback
-      }
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 5000,
+          }
+        )
+        .catch(() => {
+          // Offline or unreachable backend — local profile is already saved
+        });
     }
 
-    await useAuthStore.getState().setAuth(token, user, false);
     setIsNavigating(false);
   };
 

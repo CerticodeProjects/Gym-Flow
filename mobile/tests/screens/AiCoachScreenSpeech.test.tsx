@@ -218,7 +218,8 @@ describe('AiCoachScreen speech and stop button', () => {
             content: 'How much protein do I need today?',
           }),
         ]),
-      })
+      }),
+      expect.objectContaining({ timeout: 6000 })
     );
     expect(Haptics.impactAsync).toHaveBeenCalled();
 
