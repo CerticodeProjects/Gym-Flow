@@ -93,6 +93,7 @@ import {
   Timer01Icon,
   Undo02Icon,
   UserAdd01Icon,
+  UserIcon,
   UserMultipleIcon,
   VolumeHighIcon,
   Wifi01Icon,
@@ -199,6 +200,7 @@ export const Timer = createHugeIcon(Timer01Icon);
 export const Trash2 = createHugeIcon(Delete02Icon);
 export const TrendingUp = createHugeIcon(ChartIncreaseIcon);
 export const Undo2 = createHugeIcon(Undo02Icon);
+export const User = createHugeIcon(UserIcon);
 export const UserPlus = createHugeIcon(UserAdd01Icon);
 export const Users = createHugeIcon(UserMultipleIcon);
 export const Volume2 = createHugeIcon(VolumeHighIcon);

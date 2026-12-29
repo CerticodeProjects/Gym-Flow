@@ -34,7 +34,7 @@ export const AudioFrequencyWave: React.FC<AudioFrequencyWaveProps> = ({
 }) => {
   const [bars, setBars] = useState<number[]>(() => new Array(barCount).fill(4));
   const rafRef = useRef<number>(0);
-  const startTimeRef = useRef<number>(Date.now());
+  const startTimeRef = useRef<number>(0);
   const audioDataRef = useRef<Uint8Array | null>(null);
 
   // Audio frequency wave animation loop

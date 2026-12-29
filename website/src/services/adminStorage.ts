@@ -132,103 +132,8 @@ const STORAGE_KEYS = {
   LAST_VISIT: 'gymflow_admin_last_visit_v1',
 };
 
-// Verified Real Mobile App Users & Admin Account (Mock & Test accounts purged)
-const SEED_USERS: AdminUser[] = [
-  {
-    id: '7',
-    name: 'Christian Roldan',
-    email: 'roldancchristian@gmail.com',
-    role: 'athlete',
-    status: 'active',
-    workoutsLogged: 0,
-    streakDays: 4,
-    joinedDate: 'Oct 09, 2026',
-    avatarText: 'CR',
-    avatarBg: 'linear-gradient(135deg, #3b82f6, #1d4ed8)',
-    avatarUrl: 'https://lh3.googleusercontent.com/a/ACg8ocKxa8peBhRLtBHdcn3whG4Wkbukxp1nrmE9_n1er9lONBAPZdw=s96-c',
-    googleId: '109203867141965083253',
-    bio: 'Mobile App Member (Standard Access). Goal: Lose Fat • Training: Powerlifting (4x/week). Thin physique, beginner level.',
-    membershipTier: 'Standard Access',
-    fitnessGoal: 'Lose Fat',
-    trainingType: 'Powerlifting',
-    daysPerWeek: 4,
-  },
-  {
-    id: '11',
-    name: 'CHRISTIAN ROLDAN',
-    email: 'col.2023010024@lsb.edu.ph',
-    role: 'athlete',
-    status: 'active',
-    workoutsLogged: 0,
-    streakDays: 5,
-    joinedDate: 'Oct 09, 2026',
-    avatarText: 'CR',
-    avatarBg: 'linear-gradient(135deg, #10b981, #047857)',
-    avatarUrl: 'https://lh3.googleusercontent.com/a/ACg8ocL9nvyshI7VyLacJwloLOA7Dc_2YFaIqtSfdDWXuEBJmypL9Qvf=s96-c',
-    googleId: '117465843651877888706',
-    bio: 'Mobile App Member (Standard Access). Goal: Lose Fat • Training: Powerlifting (5x/week). Height: 175cm, Weight: 200kg, Intermediate level.',
-    membershipTier: 'Standard Access',
-    fitnessGoal: 'Lose Fat',
-    trainingType: 'Powerlifting',
-    daysPerWeek: 5,
-    heightCm: 175,
-    weightKg: 200,
-  },
-  {
-    id: '10',
-    name: 'Edgar Mendigorin',
-    email: 'menatwork0110@gmail.com',
-    role: 'athlete',
-    status: 'active',
-    workoutsLogged: 0,
-    streakDays: 2,
-    joinedDate: 'Oct 09, 2026',
-    avatarText: 'EM',
-    avatarBg: 'linear-gradient(135deg, #f59e0b, #b45309)',
-    avatarUrl: 'https://lh3.googleusercontent.com/a/ACg8ocLZvsPPvyZqPbaomgAc6rtJQAdo8y3WUANkj6LWfXq8T1D1VNo=s96-c',
-    googleId: '103204310244728818699',
-    bio: 'Mobile App Member (Standard Access). Goal: Lose Fat • Training: Powerlifting (2x/week). Regular physique, intermediate level.',
-    membershipTier: 'Standard Access',
-    fitnessGoal: 'Lose Fat',
-    trainingType: 'Powerlifting',
-    daysPerWeek: 2,
-  },
-  {
-    id: '12',
-    name: 'Christian Roldan',
-    email: 'bakachristianto10@gmail.com',
-    role: 'athlete',
-    status: 'active',
-    workoutsLogged: 0,
-    streakDays: 2,
-    joinedDate: 'Oct 09, 2026',
-    avatarText: 'CR',
-    avatarBg: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-    avatarUrl: 'https://lh3.googleusercontent.com/a/ACg8ocJGCszd8X6Yibv9jwuspLH86kL5JiTZJQSg4efFMHkTG8QMzA=s96-c',
-    googleId: '115243354352171341257',
-    bio: 'Mobile App Member (Standard Access). Authenticated via Google OAuth.',
-    membershipTier: 'Standard Access',
-    fitnessGoal: 'Hypertrophy',
-    trainingType: 'Strength',
-    daysPerWeek: 3,
-  },
-  {
-    id: '4',
-    name: 'GymFlow Admin',
-    email: 'admin@gymflow.test',
-    role: 'super_admin',
-    status: 'active',
-    workoutsLogged: 0,
-    streakDays: 0,
-    joinedDate: 'Sep 11, 2026',
-    avatarText: 'GA',
-    avatarBg: 'linear-gradient(135deg, #64748b, #334155)',
-    bio: 'Super Administrator Account for GymFlow platform control & telemetry.',
-    membershipTier: 'Super Admin',
-    fitnessGoal: 'System Control',
-    trainingType: 'Administration',
-  },
-];
+// Live admin users are synced strictly from the authenticated Laravel backend
+const SEED_USERS: AdminUser[] = [];
 const SEED_CONTACT_MESSAGES: ContactMessage[] = [];
 const SEED_TESTIMONIALS: TestimonialItem[] = [];
 
@@ -313,7 +218,7 @@ class AdminStorageService {
     } catch {
       return {
         success: false,
-        error: 'Unable to reach the GymFlow backend server (port 8000).',
+        error: 'Unable to reach the GymFlow backend server. Please verify the API service is running.',
       };
     }
   }
@@ -376,12 +281,11 @@ class AdminStorageService {
       const raw = localStorage.getItem(STORAGE_KEYS.USERS);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       }
     } catch {}
-    localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(SEED_USERS));
     return SEED_USERS;
   }
 
@@ -470,19 +374,30 @@ class AdminStorageService {
   }
 
   async syncUsersFromBackend(): Promise<AdminUser[]> {
+    const token = this.getAuthSession().token;
+    if (!token) {
+      return [];
+    }
     try {
       const res = await fetch(apiUrl('/admin/users'), {
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
       });
+      if (res.status === 401 || res.status === 403) {
+        this.logout();
+        return [];
+      }
       if (res.ok) {
         const json = await res.json();
-        if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+        if (json && json.success && Array.isArray(json.data)) {
           this.saveUsers(json.data);
           return json.data;
         }
       }
     } catch {
-      // Backend server offline, fallback to database roster
+      // Backend server offline, fallback to cached database roster
     }
     return this.getUsers();
   }

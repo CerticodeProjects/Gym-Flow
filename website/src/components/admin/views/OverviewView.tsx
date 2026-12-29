@@ -16,11 +16,11 @@ import MagicBento, {
 } from '../MagicBento';
 import {
   Users,
+  User,
   Mail,
   Dumbbell,
   CheckCircle2,
   Clock,
-  Sparkles,
   Activity,
   Star,
   Layers,
@@ -71,6 +71,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     () => overview?.lifters.google_verified ?? users.filter((u) => Boolean(u.googleId)).length,
     [overview, users]
   );
+
+  const memberUsers = useMemo(
+    () => users.filter((u) => u.role !== 'super_admin' && !u.email?.toLowerCase().includes('admin')),
+    [users]
+  );
+
+  const recentUsers = useMemo(() => {
+    return [...memberUsers]
+      .sort((a, b) => {
+        const idDiff = Number(b.id) - Number(a.id);
+        if (!Number.isNaN(idDiff) && idDiff !== 0) return idDiff;
+        const timeA = Date.parse(a.joinedDate || '') || 0;
+        const timeB = Date.parse(b.joinedDate || '') || 0;
+        return timeB - timeA;
+      })
+      .slice(0, 7);
+  }, [memberUsers]);
 
   const totalLifters = overview?.lifters.total ?? users.length;
   const activeLifters = overview?.lifters.active ?? activeUsers.length;
@@ -156,19 +173,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {
         id: 'roster-collab',
         label: 'Verified Athletes',
-        icon: <Sparkles size={15} />,
+        icon: <User size={15} />,
         title: 'Registered Lifter Roster',
-        description: 'Real accounts from SQLite with workouts logged & training splits',
+        description: 'Most recently joined athlete accounts from SQLite',
         colSpan: 2,
         rowSpan: 2,
         onClick: () => onNavigateTab('users'),
         visual: (
           <div className="magic-bento__collab magic-bento__well">
             <span className="magic-bento__doc-title">
-              Live SQLite Roster ({totalLifters})
+              Recent Users ({recentUsers.length} of {memberUsers.length})
             </span>
             <div className="overview-bento-roster-list">
-              {users.slice(0, 4).map((u) => (
+              {recentUsers.map((u) => (
                 <div key={u.id} className="overview-bento-roster-row">
                   {u.avatarUrl ? (
                     <img
@@ -181,10 +198,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <span className="roster-dot" />
                   )}
                   <span className="roster-name">{u.name}</span>
-                  <span className="roster-meta">
-                    {u.trainingType || (u.role === 'super_admin' ? 'Admin' : 'Hypertrophy')} •{' '}
-                    {u.workoutsLogged} logged
-                  </span>
                 </div>
               ))}
             </div>

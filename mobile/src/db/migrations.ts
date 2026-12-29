@@ -3,7 +3,8 @@ import {
   FULL_SCHEMA_DDL, 
   CREATE_WATER_INTAKE_TABLE, 
   CREATE_NUTRITION_TABLE, 
-  CREATE_CHAT_MESSAGE_TABLE 
+  CREATE_CHAT_MESSAGE_TABLE,
+  CREATE_CUSTOM_WORKOUT_TABLE,
 } from './schema';
 
 export interface Migration {
@@ -97,6 +98,13 @@ export const migrations: Migration[] = [
       } catch {
         // Index may already exist
       }
+    },
+  },
+  {
+    version: 8,
+    name: 'v8_add_custom_workout_table',
+    up: async (db: SQLiteDatabase) => {
+      await db.execAsync(CREATE_CUSTOM_WORKOUT_TABLE);
     },
   },
 ];

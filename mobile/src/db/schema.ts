@@ -186,6 +186,33 @@ CREATE TABLE IF NOT EXISTS ChatMessage (
 CREATE INDEX IF NOT EXISTS idx_chat_message_user_session ON ChatMessage (user_id, session_id);
 `;
 
+export const CREATE_CUSTOM_WORKOUT_TABLE = `
+CREATE TABLE IF NOT EXISTS CustomWorkout (
+  id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  slug TEXT,
+  category TEXT NOT NULL DEFAULT 'Custom Routine',
+  difficulty TEXT NOT NULL DEFAULT 'intermediate',
+  duration_minutes INTEGER NOT NULL DEFAULT 45,
+  calories INTEGER NOT NULL DEFAULT 300,
+  sets INTEGER NOT NULL DEFAULT 0,
+  reps INTEGER NOT NULL DEFAULT 10,
+  sets_reps TEXT,
+  description TEXT,
+  equipment TEXT,
+  primary_muscle TEXT,
+  exercise_type TEXT DEFAULT 'strength',
+  routine_exercises TEXT NOT NULL DEFAULT '[]',
+  is_archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  pending_sync INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (user_id, id)
+);
+CREATE INDEX IF NOT EXISTS idx_custom_workout_user_archived ON CustomWorkout (user_id, is_archived);
+`;
+
 export const FULL_SCHEMA_DDL = `
 ${CREATE_WORKOUT_TABLE}
 ${CREATE_WORKOUT_INDEXES}
@@ -206,4 +233,5 @@ ${CREATE_WRITE_QUEUE_INDEXES}
 ${CREATE_WATER_INTAKE_TABLE}
 ${CREATE_NUTRITION_TABLE}
 ${CREATE_CHAT_MESSAGE_TABLE}
+${CREATE_CUSTOM_WORKOUT_TABLE}
 `;

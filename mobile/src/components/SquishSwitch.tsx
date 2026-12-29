@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -67,26 +67,7 @@ export const SquishSwitch: React.FC<SquishSwitchProps> = ({
   const currentXRef = useRef(on ? maxX : minX);
   const isDraggingRef = useRef(false);
 
-  // Sync when controlled prop changes
-  useEffect(() => {
-    if (isDraggingRef.current) return;
-    const target = on ? 1 : 0;
-    triggerSpringTransition(target);
-  }, [on]);
-
-  const commit = (next: boolean) => {
-    if (next === onRef.current) return;
-    onRef.current = next;
-    if (!isControlled) {
-      setInternalChecked(next);
-    }
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch {}
-    onChange?.(next);
-  };
-
-  const triggerSpringTransition = (toProgress: number) => {
+  const triggerSpringTransition = useCallback((toProgress: number) => {
     Animated.parallel([
       Animated.spring(progressAnim, {
         toValue: toProgress,
@@ -111,6 +92,25 @@ export const SquishSwitch: React.FC<SquishSwitchProps> = ({
         }),
       ]),
     ]).start();
+  }, [progressAnim, squishAnim]);
+
+  // Sync when controlled prop changes
+  useEffect(() => {
+    if (isDraggingRef.current) return;
+    const target = on ? 1 : 0;
+    triggerSpringTransition(target);
+  }, [on, triggerSpringTransition]);
+
+  const commit = (next: boolean) => {
+    if (next === onRef.current) return;
+    onRef.current = next;
+    if (!isControlled) {
+      setInternalChecked(next);
+    }
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+    onChange?.(next);
   };
 
   const panResponder = useRef(

@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { setAuthToken } from '../api/client';
 import { useWorkoutHistoryStore } from './workoutHistoryStore';
+import { useCustomWorkoutsStore } from './customWorkoutsStore';
 import { getDatabase } from '../db/connection';
 import type { User } from '../types';
 
@@ -103,6 +104,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       try {
         useWorkoutHistoryStore.getState().clearHistory();
       } catch {}
+      try {
+        useCustomWorkoutsStore.getState().clearForLogout();
+      } catch {}
     }
 
     if (!resolvedUser.is_profile_completed || (prevUserId && prevUserId !== user.id)) {
@@ -122,6 +126,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mustChangePassword,
       isLoading: false,
     });
+
+    await useCustomWorkoutsStore.getState().hydrateForUser(resolvedUser.id);
   },
 
   updateUser: async (partialUser: Partial<User>) => {
@@ -192,6 +198,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       useWorkoutHistoryStore.getState().clearHistory();
     } catch {}
     try {
+      useCustomWorkoutsStore.getState().clearForLogout();
+    } catch {}
+    try {
       const db = await getDatabase();
       await db.runAsync(
         `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL WHERE id = 'default'`
@@ -258,6 +267,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isAuthenticated: true,
           isLoading: false,
         });
+
+        if (userId) {
+          void useCustomWorkoutsStore.getState().hydrateForUser(userId);
+        }
 
         // Background sync to fetch fresh profile & Google photo from backend
         try {

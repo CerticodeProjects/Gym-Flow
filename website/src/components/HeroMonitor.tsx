@@ -28,8 +28,6 @@ interface RoutineItem {
   id: string;
   title: string;
   code: string;
-  badge: string;
-  badgeVariant: 'ai' | 'gf' | 'aq' | 'pro' | 'bot';
   state: TaskState;
 }
 
@@ -38,40 +36,30 @@ const INITIAL_ROUTINES: RoutineItem[] = [
     id: '1',
     title: 'Hypertrophy Push Protocol (Chest & Del...',
     code: 'PUSH-142',
-    badge: 'AI',
-    badgeVariant: 'ai',
     state: 'priority'
   },
   {
     id: '2',
     title: 'Sync 3,450 kcal daily nutrition & macros',
     code: 'NUTRI-139',
-    badge: 'GF',
-    badgeVariant: 'gf',
     state: 'todo'
   },
   {
     id: '3',
     title: 'Log 2,450 ml daily water hydration target',
     code: 'H20-131',
-    badge: 'AQ',
-    badgeVariant: 'aq',
     state: 'in_progress'
   },
   {
     id: '4',
     title: 'Morning mobility & 1RM Brzycki benchmark',
     code: '1RM-127',
-    badge: 'PRO',
-    badgeVariant: 'pro',
     state: 'done'
   },
   {
     id: '5',
     title: 'AI Voice Coach weekly volume analysis',
     code: 'VOICE-122',
-    badge: 'BOT',
-    badgeVariant: 'bot',
     state: 'todo'
   }
 ];
@@ -241,9 +229,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                           </div>
                           <div className="tracker-row-right">
                             <span className="tracker-row-code">{item.code}</span>
-                            <span className={`tracker-row-badge badge-${item.badgeVariant}`}>
-                              {item.badge}
-                            </span>
                           </div>
                         </div>
                       ))}
@@ -267,7 +252,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">NOW</span>
-                          <span className="tracker-row-badge badge-ai">AI</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -277,7 +261,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">2M</span>
-                          <span className="tracker-row-badge badge-bot">BOT</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -287,7 +270,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">14M</span>
-                          <span className="tracker-row-badge badge-gf">GF</span>
                         </div>
                       </div>
                     </div>
@@ -310,7 +292,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">WK-06</span>
-                          <span className="tracker-row-badge badge-pro">PRO</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -320,7 +301,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">1RM-92</span>
-                          <span className="tracker-row-badge badge-ai">AI</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -330,7 +310,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">SFR-18</span>
-                          <span className="tracker-row-badge badge-gf">GF</span>
                         </div>
                       </div>
                     </div>
@@ -353,7 +332,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">+3.7%</span>
-                          <span className="tracker-row-badge badge-pro">1RM</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -363,7 +341,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">VOL</span>
-                          <span className="tracker-row-badge badge-gf">GF</span>
                         </div>
                       </div>
                       <div className="tracker-row">
@@ -373,7 +350,6 @@ export const HeroMonitor: React.FC<HeroMonitorProps> = ({ surfaceRef }) => {
                         </div>
                         <div className="tracker-row-right">
                           <span className="tracker-row-code">100%</span>
-                          <span className="tracker-row-badge badge-aq">MAC</span>
                         </div>
                       </div>
                     </div>

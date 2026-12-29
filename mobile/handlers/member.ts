@@ -895,4 +895,34 @@ export const memberHandlers = [
       { status: 200 },
     );
   }),
+
+  // ── Per-User Custom Workouts Sync ───────────────────────────────────
+  http.get('*/api/v1/member/custom-workouts', async ({ request }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+    return HttpResponse.json({ success: true, data: [], archived: [] }, { status: 200 });
+  }),
+
+  http.post('*/api/v1/member/custom-workouts', async ({ request }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    return HttpResponse.json({ success: true, data: body }, { status: 201 });
+  }),
+
+  http.patch('*/api/v1/member/custom-workouts/:clientId/archive', async ({ request }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+    return HttpResponse.json({ success: true, data: {} }, { status: 200 });
+  }),
+
+  http.delete('*/api/v1/member/custom-workouts/:clientId', async ({ request }) => {
+    const sim = await handleSimulation(request);
+    if (sim) return sim;
+    if (!isAuthorized(request)) return unauthorized();
+    return HttpResponse.json({ success: true, message: 'Custom workout removed.' }, { status: 200 });
+  }),
 ];

@@ -75,7 +75,7 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
   return (
     <View style={styles.loggedSection}>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeaderTitle}>TODAY'S LOG ({entries.length})</Text>
+        <Text style={styles.sectionHeaderTitle}>TODAY&apos;S LOG ({entries.length})</Text>
         <TouchableOpacity
           onPress={onClearAll}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

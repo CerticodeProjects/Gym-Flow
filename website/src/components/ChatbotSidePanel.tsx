@@ -89,11 +89,14 @@ export const ChatbotSidePanel: React.FC = () => {
   const [greetingIndex, setGreetingIndex] = useState(() =>
     Math.floor(Math.random() * STARTING_PHRASES.length)
   );
+  const [chatSessionKey, setChatSessionKey] = useState(0);
+  const [isResetting, setIsResetting] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const streamIntervalRef = useRef<number | null>(null);
   const botTimerRef = useRef<number | null>(null);
+  const resetTimerRef = useRef<number | null>(null);
   const sendMessageRef = useRef<(textToSend?: string) => void>(() => {});
 
   // Clear timers on component unmount
@@ -101,6 +104,7 @@ export const ChatbotSidePanel: React.FC = () => {
     return () => {
       if (streamIntervalRef.current) clearInterval(streamIntervalRef.current);
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
   }, []);
 
@@ -306,7 +310,7 @@ export const ChatbotSidePanel: React.FC = () => {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ messages: historyForApi }),
+        body: JSON.stringify({ source: 'website', messages: historyForApi }),
       });
 
       if (res.ok) {
@@ -314,11 +318,16 @@ export const ChatbotSidePanel: React.FC = () => {
         const liveContent = typeof json?.content === 'string' ? json.content.trim() : '';
         if (liveContent) {
           const lower = q.toLowerCase();
-          const quickActions: ChatMessage['actions'] = lower.includes('1rm')
-            ? [{ label: 'View Analytics Feature', href: '#features' }]
-            : lower.includes('exercise') || lower.includes('squat')
-              ? [{ label: 'View Exercise Library', href: '#exercises' }]
-              : [{ label: 'Explore Features', href: '#features' }];
+          const quickActions: ChatMessage['actions'] =
+            lower.includes('download') || lower.includes('apk') || lower.includes('install')
+              ? [{ label: 'Download App Section', href: '#download' }]
+              : lower.includes('contact') || lower.includes('support') || lower.includes('email')
+                ? [{ label: 'Contact Us', href: '#contact' }]
+                : lower.includes('1rm')
+                  ? [{ label: 'View Analytics Feature', href: '#features' }]
+                  : lower.includes('exercise') || lower.includes('squat')
+                    ? [{ label: 'View Exercise Library', href: '#exercises' }]
+                    : [{ label: 'Explore Features', href: '#features' }];
           startStreamingReply(liveContent, quickActions);
           return;
         }
@@ -334,6 +343,7 @@ export const ChatbotSidePanel: React.FC = () => {
   sendMessageRef.current = handleSendMessage;
 
   const handleResetChat = () => {
+    if (isResetting) return;
     if (streamIntervalRef.current) {
       clearInterval(streamIntervalRef.current);
       streamIntervalRef.current = null;
@@ -342,10 +352,25 @@ export const ChatbotSidePanel: React.FC = () => {
       clearTimeout(botTimerRef.current);
       botTimerRef.current = null;
     }
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    }
+
+    setIsResetting(true);
     setIsStreaming(false);
     setIsTyping(false);
-    setMessages(INITIAL_MESSAGES);
-    setGreetingIndex((prev) => (prev + 1) % STARTING_PHRASES.length);
+
+    // Wait for current contents to vanish cleanly, then mount refreshed session
+    resetTimerRef.current = window.setTimeout(() => {
+      setMessages(INITIAL_MESSAGES);
+      setInputValue('');
+      setGreetingIndex((prev) => (prev + 1) % STARTING_PHRASES.length);
+      setChatSessionKey((prev) => prev + 1);
+      setIsResetting(false);
+      resetTimerRef.current = null;
+      window.setTimeout(() => inputRef.current?.focus(), 60);
+    }, 240);
   };
 
   const handleActionClick = (action: { label: string; href?: string; onClickType?: string }) => {
@@ -536,16 +561,24 @@ export const ChatbotSidePanel: React.FC = () => {
                 </div>
 
                 <div className="chatbot-header-actions">
-                  <button
+                  <motion.button
                     type="button"
                     className="chatbot-icon-btn cursor-target"
                     data-cursor-label="Reset"
                     onClick={handleResetChat}
+                    disabled={isResetting}
                     title="Reset chat conversation"
                     aria-label="Reset chat"
+                    whileTap={{ scale: 0.9 }}
                   >
-                    <RotateCcw size={15} />
-                  </button>
+                    <motion.span
+                      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                      animate={{ rotate: isResetting ? -360 : 0 }}
+                      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <RotateCcw size={15} />
+                    </motion.span>
+                  </motion.button>
 
                   <button
                     type="button"
@@ -562,135 +595,194 @@ export const ChatbotSidePanel: React.FC = () => {
 
               {/* Scrollable Messages Body */}
               <div className="chatbot-messages-body" data-lenis-prevent>
-                {messages.length > 0 && (
-                  <div className="chatbot-time-divider">Today · GymFlow AI Coach Online</div>
-                )}
-
-                {messages.map((m) => (
-                  <motion.div
-                    key={m.id}
-                    className={`chatbot-msg-row ${m.sender}`}
-                    initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <div className={`chatbot-bubble ${m.sender}`}>
-                      {m.text.split('\n\n').map((para, i, arr) => (
-                        <p key={i}>
-                          {para.split('\n').map((line, j) => {
-                            // Simple parser for bold text (**text**)
-                            const parts = line.split(/(\*\*.*?\*\*)/g);
-                            return (
-                              <React.Fragment key={j}>
-                                {parts.map((part, k) => {
-                                  if (part.startsWith('**') && part.endsWith('**')) {
-                                    return <strong key={k}>{part.slice(2, -2)}</strong>;
-                                  }
-                                  return part;
-                                })}
-                                {j < para.split('\n').length - 1 && <br />}
-                              </React.Fragment>
-                            );
-                          })}
-                          {/* Live typing cursor on the final paragraph while streaming */}
-                          {m.isStreaming && i === arr.length - 1 && (
-                            <span className="chatbot-streaming-cursor" aria-hidden="true" />
-                          )}
-                        </p>
-                      ))}
-
-                      {/* Bot Action Chips — fade in smoothly when typing completes */}
-                      {!m.isStreaming && m.actions && m.actions.length > 0 && (
-                        <motion.div
-                          className="chatbot-msg-actions"
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.25 }}
-                        >
-                          {m.actions.map((act, idx) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              className="chatbot-action-chip cursor-target"
-                              data-cursor-label="Open"
-                              onClick={() => handleActionClick(act)}
-                            >
-                              <span>{act.label}</span>
-                              <ArrowRight size={12} />
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </div>
-                  </motion.div>
-                ))}
-
-                {/* Formulating / Thinking Indicator with Micro-Matrix LatticeLoader */}
-                {isTyping && (
-                  <motion.div
-                    className="chatbot-msg-row bot"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                  >
-                    <div className="chatbot-lattice-wrap">
-                      <LatticeLoader
-                        label="Synthesizing routine & PR insights..."
-                        pattern="orbit"
-                        color="#ffffff"
-                        doneColor="#ffffff"
-                        glowColor="#ffffff"
-                        shape="round"
-                        grid={3}
-                        cellSize={5}
-                        gap={2.5}
-                        fontSize={12}
-                        showTimer={true}
-                        status="working"
-                      />
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* Empty State with Starting Phrases (Copied from Mobile AI Coach) */}
-                {messages.length === 0 && !isTyping && (
-                  <div className="chatbot-empty-state">
-                    <div className="chatbot-greeting-wrap">
-                      <motion.h2
-                        key={greetingIndex}
-                        initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                        className="chatbot-empty-greeting cursor-target"
-                        data-cursor-label="Shuffle"
-                        onClick={() => setGreetingIndex((prev) => (prev + 1) % STARTING_PHRASES.length)}
-                        title="Click to shuffle coach phrase"
-                      >
-                        {STARTING_PHRASES[greetingIndex]}
-                      </motion.h2>
-                      <p className="chatbot-empty-sub">
-                        Ask anything about hypertrophy splits, 1RM analytics, nutrition, or live recovery pacing.
-                      </p>
-                    </div>
-
-                    <div className="chatbot-suggestions-wrap">
-                      <span className="chatbot-suggestions-label">Suggested Questions</span>
-                      <div className="chatbot-suggestions-grid">
-                        {PRESET_QUESTIONS.map((q, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            className="chatbot-suggest-btn cursor-target"
-                            data-cursor-label="Ask"
-                            onClick={() => handleSendMessage(q.query)}
+                <AnimatePresence mode="wait">
+                  {!isResetting && (
+                    <motion.div
+                      key={`chat-session-${chatSessionKey}`}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '16px',
+                        width: '100%',
+                      }}
+                      initial={{ opacity: 0, y: 14, scale: 0.98, filter: 'blur(6px)' }}
+                      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+                      exit={{ opacity: 0, y: -12, scale: 0.96, filter: 'blur(6px)' }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    >
+                      <AnimatePresence mode="wait">
+                        {messages.length > 0 || isTyping ? (
+                          <motion.div
+                            key="chat-thread"
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '16px',
+                              width: '100%',
+                            }}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                           >
-                            <span>{q.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                            {messages.length > 0 && (
+                              <div className="chatbot-time-divider">
+                                Today · GymFlow AI Coach Online
+                              </div>
+                            )}
+
+                            {messages.map((m) => (
+                              <motion.div
+                                key={m.id}
+                                className={`chatbot-msg-row ${m.sender}`}
+                                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                              >
+                                <div className={`chatbot-bubble ${m.sender}`}>
+                                  {m.text.split('\n\n').map((para, i, arr) => (
+                                    <p key={i}>
+                                      {para.split('\n').map((line, j) => {
+                                        // Simple parser for bold text (**text**)
+                                        const parts = line.split(/(\*\*.*?\*\*)/g);
+                                        return (
+                                          <React.Fragment key={j}>
+                                            {parts.map((part, k) => {
+                                              if (
+                                                part.startsWith('**') &&
+                                                part.endsWith('**')
+                                              ) {
+                                                return <strong key={k}>{part.slice(2, -2)}</strong>;
+                                              }
+                                              return part;
+                                            })}
+                                            {j < para.split('\n').length - 1 && <br />}
+                                          </React.Fragment>
+                                        );
+                                      })}
+                                      {/* Live typing cursor on the final paragraph while streaming */}
+                                      {m.isStreaming && i === arr.length - 1 && (
+                                        <span
+                                          className="chatbot-streaming-cursor"
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                    </p>
+                                  ))}
+
+                                  {/* Bot Action Chips — fade in smoothly when typing completes */}
+                                  {!m.isStreaming && m.actions && m.actions.length > 0 && (
+                                    <motion.div
+                                      className="chatbot-msg-actions"
+                                      initial={{ opacity: 0, y: 4 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      transition={{ duration: 0.25 }}
+                                    >
+                                      {m.actions.map((act, idx) => (
+                                        <button
+                                          key={idx}
+                                          type="button"
+                                          className="chatbot-action-chip cursor-target"
+                                          data-cursor-label="Open"
+                                          onClick={() => handleActionClick(act)}
+                                        >
+                                          <span>{act.label}</span>
+                                          <ArrowRight size={12} />
+                                        </button>
+                                      ))}
+                                    </motion.div>
+                                  )}
+                                </div>
+                              </motion.div>
+                            ))}
+
+                            {/* Formulating / Thinking Indicator with Micro-Matrix LatticeLoader */}
+                            {isTyping && (
+                              <motion.div
+                                className="chatbot-msg-row bot"
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0 }}
+                              >
+                                <div className="chatbot-lattice-wrap">
+                                  <LatticeLoader
+                                    label="Synthesizing routine & PR insights..."
+                                    pattern="orbit"
+                                    color="#ffffff"
+                                    doneColor="#ffffff"
+                                    glowColor="#ffffff"
+                                    shape="round"
+                                    grid={3}
+                                    cellSize={5}
+                                    gap={2.5}
+                                    fontSize={12}
+                                    showTimer={true}
+                                    status="working"
+                                  />
+                                </div>
+                              </motion.div>
+                            )}
+                          </motion.div>
+                        ) : (
+                          /* Empty State with Starting Phrases (Copied from Mobile AI Coach) */
+                          <motion.div
+                            key="chat-empty-state"
+                            className="chatbot-empty-state"
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10, scale: 0.97, filter: 'blur(5px)' }}
+                            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                          >
+                            <div className="chatbot-greeting-wrap">
+                              <motion.h2
+                                key={greetingIndex}
+                                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                                className="chatbot-empty-greeting cursor-target"
+                                data-cursor-label="Shuffle"
+                                onClick={() =>
+                                  setGreetingIndex((prev) => (prev + 1) % STARTING_PHRASES.length)
+                                }
+                                title="Click to shuffle coach phrase"
+                              >
+                                {STARTING_PHRASES[greetingIndex]}
+                              </motion.h2>
+                              <p className="chatbot-empty-sub">
+                                Ask anything about hypertrophy splits, 1RM analytics, nutrition, or
+                                live recovery pacing.
+                              </p>
+                            </div>
+
+                            <div className="chatbot-suggestions-wrap">
+                              <span className="chatbot-suggestions-label">Suggested Questions</span>
+                              <div className="chatbot-suggestions-grid">
+                                {PRESET_QUESTIONS.map((q, idx) => (
+                                  <motion.button
+                                    key={idx}
+                                    type="button"
+                                    className="chatbot-suggest-btn cursor-target"
+                                    data-cursor-label="Ask"
+                                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    transition={{
+                                      duration: 0.22,
+                                      delay: 0.04 + idx * 0.025,
+                                      ease: [0.16, 1, 0.3, 1],
+                                    }}
+                                    onClick={() => handleSendMessage(q.query)}
+                                  >
+                                    <span>{q.label}</span>
+                                  </motion.button>
+                                ))}
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <div ref={messagesEndRef} />
               </div>

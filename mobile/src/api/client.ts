@@ -22,16 +22,22 @@ const resolveDefaultBaseUrl = (): string => {
     return `${window.location.protocol}//${hostname}:8000`;
   }
 
-  const configured =
-    process.env.EXPO_PUBLIC_API_URL ||
-    Constants.expoConfig?.extra?.apiBaseUrl;
+  const envApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (envApiUrl) {
+    return envApiUrl.replace(/\/+$/, '');
+  }
 
-  // Android Emulator maps host loopback to 10.0.2.2 when running on a virtual device
+  const configured = (Constants.expoConfig?.extra?.apiBaseUrl as string | undefined)?.trim();
+
+  // Android Emulator maps host loopback to 10.0.2.2 when running against a local dev server
   if (Platform.OS === 'android' && Constants.isDevice === false) {
     return 'http://10.0.2.2:8000';
   }
 
-  return configured || (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000');
+  return (
+    (configured ? configured.replace(/\/+$/, '') : '') ||
+    (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000')
+  );
 };
 
 let activeBaseUrl: string = resolveDefaultBaseUrl();

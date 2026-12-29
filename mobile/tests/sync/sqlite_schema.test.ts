@@ -34,6 +34,7 @@ describe('SQLite Schema & Persistence Layer', () => {
     expect(tableNames).toContain('WaterIntakeEntry');
     expect(tableNames).toContain('NutritionEntry');
     expect(tableNames).toContain('ChatMessage');
+    expect(tableNames).toContain('CustomWorkout');
 
     const indexes = await db.getAllAsync<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC;"
@@ -55,7 +56,7 @@ describe('SQLite Schema & Persistence Layer', () => {
     const tables = await db.getAllAsync<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '__migrations';"
     );
-    expect(tables.length).toBe(8);
+    expect(tables.length).toBe(9);
   });
 
   test('TC-DB-03: Workout Table CRUD, mappers & updated_at trigger', async () => {

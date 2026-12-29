@@ -51,4 +51,11 @@ return [
         'fallback_model' => env('GROQ_FALLBACK_MODEL', 'openai/gpt-oss-120b'),
     ],
 
+    'google' => [
+        'allowed_client_ids' => array_values(array_filter(array_map('trim', explode(',', implode(',', array_filter([
+            (string) env('GOOGLE_CLIENT_ID', ''),
+            (string) env('GOOGLE_CLIENT_IDS', ''),
+        ])))))),
+    ],
+
 ];

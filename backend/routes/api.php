@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminUsersController;
 use App\Http\Controllers\Ai\ChatController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Member\AttendanceController;
+use App\Http\Controllers\Member\CustomWorkoutsController;
 use App\Http\Controllers\Member\PreferencesController;
 use App\Http\Controllers\Member\ProfileController;
 use App\Http\Controllers\Member\ProgressController;
@@ -66,9 +67,6 @@ Route::prefix('v1')->group(function () {
 
     // ── Admin routes ──
     Route::post('/admin/login', [AdminAuthController::class, 'login']);
-    Route::get('/admin/users', [AdminUsersController::class, 'index']);
-    Route::post('/admin/agent', [AdminAgentController::class, 'handle']);
-    Route::get('/users', [AdminUsersController::class, 'index']);
 
     Route::prefix('admin')
         ->middleware(['auth:sanctum', 'role:admin'])
@@ -77,9 +75,11 @@ Route::prefix('v1')->group(function () {
             Route::get('/me', [AdminAuthController::class, 'me']);
             Route::get('/overview', [AdminOverviewController::class, 'index']);
             Route::post('/logout', [AdminAuthController::class, 'logout']);
+            Route::get('/users', [AdminUsersController::class, 'index']);
             Route::post('/users', [AdminUsersController::class, 'store']);
             Route::patch('/users/{id}/status', [AdminUsersController::class, 'updateStatus']);
             Route::delete('/users/{id}', [AdminUsersController::class, 'destroy']);
+            Route::post('/agent', [AdminAgentController::class, 'handle']);
             Route::get('/contact', [ContactController::class, 'adminIndex']);
             Route::patch('/contact/{id}', [ContactController::class, 'adminUpdate']);
             Route::delete('/contact/{id}', [ContactController::class, 'adminDestroy']);
@@ -118,9 +118,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/preferences', [PreferencesController::class, 'show']);
             Route::patch('/preferences', [PreferencesController::class, 'update']);
 
-            // Workouts catalog
+            // Workouts catalog & per-user custom routines
             Route::get('/workouts', [WorkoutsController::class, 'index']);
             Route::get('/workouts/{id}', [WorkoutsController::class, 'show']);
+            Route::get('/custom-workouts', [CustomWorkoutsController::class, 'index']);
+            Route::post('/custom-workouts', [CustomWorkoutsController::class, 'store']);
+            Route::patch('/custom-workouts/{clientId}/archive', [CustomWorkoutsController::class, 'toggleArchive']);
+            Route::delete('/custom-workouts/{clientId}', [CustomWorkoutsController::class, 'destroy']);
 
             // Attendance (offline sync queue)
             Route::post('/attendance', [AttendanceController::class, 'store']);

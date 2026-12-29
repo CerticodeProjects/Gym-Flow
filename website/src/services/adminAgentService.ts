@@ -657,11 +657,17 @@ export async function askAdminAgent(params: {
   let modelUsed = requestedModelName;
 
   try {
+    const token = adminStorage.getAuthSession().token;
+    if (!token) {
+      throw new Error('Admin authentication token missing.');
+    }
+
     const res = await fetch(ADMIN_AGENT_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
         mode: params.mode,

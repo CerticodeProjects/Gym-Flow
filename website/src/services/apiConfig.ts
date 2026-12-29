@@ -10,6 +10,9 @@ function resolveDefaultApiBase(): string {
     if (host === 'localhost' || host === '127.0.0.1') {
       return 'http://127.0.0.1:8000/api/v1';
     }
+    console.warn(
+      '[GymFlow] VITE_API_URL is not set; defaulting API requests to same-origin /api/v1. Set VITE_API_URL before running `npm run build` if the Laravel backend is hosted on another domain or subdomain.'
+    );
   }
   return '/api/v1';
 }

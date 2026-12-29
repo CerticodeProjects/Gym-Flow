@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -140,6 +140,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     onboardingData?.fullName || 'Jane Doe'
   );
 
+  const syncOnboardingProfileRef = useRef<() => Promise<void>>(async () => {});
+
   useEffect(() => {
     if (googleResponse?.type === 'success') {
       const processGoogleOAuth = async () => {
@@ -174,7 +176,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
             if (resolvedUser.email) {
               await saveLastKnownUser(resolvedUser.email, resolvedUser.name);
             }
-            await syncOnboardingProfile();
+            await syncOnboardingProfileRef.current();
 
             // If the user already completed onboarding, log in directly to dashboard
             const hasOnboarded = Boolean(
@@ -338,6 +340,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     }
   };
 
+  useEffect(() => {
+    syncOnboardingProfileRef.current = syncOnboardingProfile;
+  });
+
   const handleBiometricLogin = async () => {
     setErrorMessage(null);
     try {
@@ -400,17 +406,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
           return;
         }
         if (result?.type === 'error') {
-          setShowGoogleModal(true);
+          if (__DEV__) {
+            setShowGoogleModal(true);
+          } else {
+            setErrorMessage('Google Sign-In failed. Please verify your Android OAuth configuration or sign in with email.');
+          }
         }
         return;
       } catch {
-        setShowGoogleModal(true);
+        if (__DEV__) {
+          setShowGoogleModal(true);
+        } else {
+          setErrorMessage('Google Sign-In is unavailable on this build. Please sign in with email.');
+        }
         return;
       }
     }
 
-    // Native OAuth Client ID not yet provisioned or offline: open in-app Account Chooser modal
-    setShowGoogleModal(true);
+    // Native OAuth Client ID not yet provisioned or offline: open in-app Account Chooser in dev only
+    if (__DEV__) {
+      setShowGoogleModal(true);
+    } else {
+      setErrorMessage('Google Sign-In on Android requires an Android OAuth Client ID. Please sign in with email.');
+    }
   };
 
   const handleTestGoogleSignIn = async (customEmail?: string, customName?: string) => {

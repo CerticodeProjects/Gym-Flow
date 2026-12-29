@@ -89,4 +89,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(NutritionEntry::class);
     }
+
+    public function customWorkouts()
+    {
+        return $this->hasMany(CustomWorkout::class);
+    }
 }

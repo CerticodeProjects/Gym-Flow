@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Flame, Award, Calendar, CheckCircle2 } from '../components/icons';
+import { Flame, Calendar } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing } from '../theme';
@@ -21,20 +21,6 @@ import { getSyncRepository } from '../sync/SyncRepository';
 interface StreakScreenProps {
   navigation: any;
 }
-
-interface Milestone {
-  days: number;
-  title: string;
-  subtitle: string;
-  badge: string;
-}
-
-const STREAK_MILESTONES: Milestone[] = [
-  { days: 3, title: 'Bronze Spark', subtitle: 'Momentum Builder', badge: 'Top 25%' },
-  { days: 7, title: 'Silver Flame', subtitle: 'Consistency Master', badge: 'Top 10%' },
-  { days: 14, title: 'Gold Blaze', subtitle: 'Dedicated Athlete', badge: 'Top 5%' },
-  { days: 30, title: 'Diamond Inferno', subtitle: 'Elite Fitness Legend', badge: 'Top 1%' },
-];
 
 export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
   const [streakData, setStreakData] = useState<StreakData | null>(null);
@@ -259,90 +245,6 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
             </TouchableOpacity>
           )}
         </View>
-
-        {/* Streak Milestones Section */}
-        <View style={styles.milestonesSection}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionHeaderTitle}>Milestones</Text>
-            <Text style={styles.sectionHeaderSubtitle}>Build your legacy</Text>
-          </View>
-
-          <View style={styles.milestonesList}>
-            {STREAK_MILESTONES.map((m) => {
-              const isUnlocked = maxStreak >= m.days;
-              const progressPct = Math.min(100, Math.round((maxStreak / m.days) * 100));
-
-              return (
-                <View
-                  key={m.days}
-                  style={[
-                    styles.milestoneCard,
-                    isUnlocked && styles.milestoneCardUnlocked,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.milestoneIconWrap,
-                      isUnlocked ? styles.milestoneIconWrapUnlocked : styles.milestoneIconWrapLocked,
-                    ]}
-                  >
-                    {isUnlocked ? (
-                      <Award size={20} color="#FF7A00" />
-                    ) : (
-                      <Award size={20} color="#52525B" />
-                    )}
-                  </View>
-
-                  <View style={styles.milestoneInfo}>
-                    <View style={styles.milestoneTitleRow}>
-                      <Text style={styles.milestoneTitle}>{m.title}</Text>
-                      <View
-                        style={[
-                          styles.milestoneBadge,
-                          isUnlocked ? styles.milestoneBadgeUnlocked : styles.milestoneBadgeLocked,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.milestoneBadgeText,
-                            isUnlocked && styles.milestoneBadgeTextUnlocked,
-                          ]}
-                        >
-                          {isUnlocked ? 'UNLOCKED' : `${m.days} DAYS`}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.milestoneSubtitle}>{m.subtitle}</Text>
-
-                    {/* Progress Bar for Locked / Progressed Milestones */}
-                    {!isUnlocked && (
-                      <View style={styles.progressBarTrack}>
-                        <View style={[styles.progressBarFill, { width: `${progressPct}%` }]} />
-                      </View>
-                    )}
-                  </View>
-
-                  {isUnlocked && (
-                    <CheckCircle2 size={18} color="#34C759" style={{ marginLeft: 6 }} />
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Shortcut to Full Workout History */}
-        <TouchableOpacity
-          style={styles.historyShortcutCard}
-          onPress={handleOpenHistory}
-          activeOpacity={0.8}
-        >
-          <View style={styles.historyShortcutLeft}>
-            <Calendar size={18} color="#FF7A00" />
-            <Text style={styles.historyShortcutText}>View Complete Workout History</Text>
-          </View>
-          <Text style={styles.historyShortcutArrow}>›</Text>
-        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -647,123 +549,5 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#000000',
     letterSpacing: -0.2,
-  },
-
-  // Milestones Section
-  milestonesSection: {
-    marginBottom: 20,
-  },
-  milestonesList: {
-    gap: 10,
-  },
-  milestoneCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Platform.OS === 'web' ? 'rgba(18, 18, 22, 0.65)' : '#121214',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 16,
-    padding: 14,
-  },
-  milestoneCardUnlocked: {
-    borderColor: 'rgba(255, 122, 0, 0.3)',
-    backgroundColor: Platform.OS === 'web' ? 'rgba(28, 20, 14, 0.65)' : '#18120C',
-  },
-  milestoneIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  milestoneIconWrapLocked: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-  },
-  milestoneIconWrapUnlocked: {
-    backgroundColor: 'rgba(255, 122, 0, 0.16)',
-  },
-  milestoneInfo: {
-    flex: 1,
-  },
-  milestoneTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 3,
-  },
-  milestoneTitle: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  milestoneSubtitle: {
-    fontFamily: typography.fonts.body,
-    fontSize: 12,
-    color: '#71717A',
-  },
-  milestoneBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  milestoneBadgeLocked: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  milestoneBadgeUnlocked: {
-    backgroundColor: 'rgba(255, 122, 0, 0.2)',
-  },
-  milestoneBadgeText: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#71717A',
-  },
-  milestoneBadgeTextUnlocked: {
-    color: '#FF7A00',
-  },
-  progressBarTrack: {
-    height: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 2,
-    marginTop: 8,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#FF7A00',
-    borderRadius: 2,
-  },
-
-  // Shortcut to history
-  historyShortcutCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginTop: 4,
-  },
-  historyShortcutLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  historyShortcutText: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#E4E4E7',
-  },
-  historyShortcutArrow: {
-    fontSize: 20,
-    color: '#71717A',
-    fontWeight: '300',
-    lineHeight: 20,
   },
 });

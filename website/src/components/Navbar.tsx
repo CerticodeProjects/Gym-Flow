@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import gymflowWordmark from '../assets/gymflow-wordmark-tight.png';
 import { EditableImage } from '../cms/EditableImage';
 import { EditableText } from '../cms/EditableText';
@@ -6,7 +7,7 @@ import { useCms } from '../cms/CmsContext';
 import { userAuth, type GoogleUser } from '../services/userAuth';
 import { GoogleAuthModal, GoogleIcon } from './auth/GoogleAuthModal';
 import MarketingButton from './ui/MarketingButton';
-import { ChevronDown, LogOut, MessageSquarePlus } from './ui/icons';
+import { ChevronDown, LogOut } from './ui/icons';
 
 interface NavbarProps {
   brandName?: string;
@@ -23,6 +24,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [user, setUser] = useState<GoogleUser | null>(() => userAuth.getUser());
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -69,6 +71,15 @@ export const Navbar: React.FC<NavbarProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLogoutConfirmOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsLogoutConfirmOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isLogoutConfirmOpen]);
 
   const handleNavClick = (id: string) => (e: React.MouseEvent) => {
     e.preventDefault();
@@ -417,46 +428,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="button"
                     onClick={() => {
                       setIsUserMenuOpen(false);
-                      const elem = document.querySelector('#testimonials');
-                      if (elem) {
-                        elem.scrollIntoView({ behavior: 'smooth' });
-                      }
-                      window.dispatchEvent(new CustomEvent('gymflow:open-testimonial-modal'));
-                    }}
-                    style={{
-                      width: '100%',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '8px 10px',
-                      background: 'transparent',
-                      border: 'none',
-                      borderRadius: '8px',
-                      color: '#d4d4d8',
-                      fontSize: '0.82rem',
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                      e.currentTarget.style.color = '#ffffff';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = '#d4d4d8';
-                    }}
-                  >
-                    <MessageSquarePlus size={15} color="#a1a1aa" />
-                    <span>Write Testimonial</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      userAuth.logout();
-                      setIsUserMenuOpen(false);
+                      setIsLogoutConfirmOpen(true);
                     }}
                     style={{
                       width: '100%',
@@ -533,6 +505,90 @@ export const Navbar: React.FC<NavbarProps> = ({
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
       />
+
+      {/* Simple Sign Out Confirmation Modal */}
+      {isLogoutConfirmOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onClick={() => setIsLogoutConfirmOpen(false)}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="navbar-signout-confirm-title"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1300,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+              background: 'rgba(0, 0, 0, 0.72)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '380px',
+                background: '#111115',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                borderRadius: '18px',
+                padding: '22px',
+                boxShadow: '0 24px 64px rgba(0, 0, 0, 0.85)',
+              }}
+            >
+              <h3
+                id="navbar-signout-confirm-title"
+                style={{
+                  margin: '0 0 18px 0',
+                  fontSize: '1.05rem',
+                  fontWeight: 600,
+                  color: '#ffffff',
+                  letterSpacing: '-0.01em',
+                }}
+              >
+                Sign out of your account?
+              </h3>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'flex-end',
+                  gap: '10px',
+                }}
+              >
+                <MarketingButton
+                  size="sm"
+                  radius={12}
+                  tintOpacity={0.04}
+                  onClick={() => setIsLogoutConfirmOpen(false)}
+                >
+                  Cancel
+                </MarketingButton>
+                <MarketingButton
+                  size="sm"
+                  radius={12}
+                  tint="#ef4444"
+                  tintOpacity={0.09}
+                  lineColor="#f87171"
+                  baseColor="#7f1d1d"
+                  textColor="#fca5a5"
+                  onClick={() => {
+                    userAuth.logout();
+                    setIsLogoutConfirmOpen(false);
+                  }}
+                >
+                  Sign Out
+                </MarketingButton>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

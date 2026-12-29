@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -64,7 +64,7 @@ type AccountFormData = z.infer<typeof accountDetailsSchema>;
 export const AccountDetailsScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const { user, token, setAuth, updateUser } = useAuthStore();
-  const repo = getSyncRepository();
+  const repo = useMemo(() => getSyncRepository(), []);
 
   const [memberData, setMemberData] = useState<MemberProfile | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(user?.photo_url || null);

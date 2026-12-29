@@ -436,6 +436,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
     scrollViewRef.current?.scrollTo({ y: 0, animated: false });
   }, [currentStep]);
 
+  const proceedToHomeRef = useRef<() => Promise<void>>(async () => {});
+
   // Agentic Loading spinner, dots & step sequencing
   useEffect(() => {
     if (currentStep === 8) {
@@ -496,7 +498,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
             // Ignore
           }
           // Proceed directly to homescreen with generated workout!
-          proceedToHomeScreenWithGeneratedPlan();
+          void proceedToHomeRef.current();
         }, 4400)
       );
 
@@ -938,6 +940,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
       generatedWorkout: customWorkout,
     });
   };
+
+  useEffect(() => {
+    proceedToHomeRef.current = proceedToHomeScreenWithGeneratedPlan;
+  });
 
   return (
     <SafeAreaView style={styles.safeArea}>

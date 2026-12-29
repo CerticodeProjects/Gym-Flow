@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
@@ -165,6 +166,111 @@ class AuthTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonStructure(['message']);
+    }
+
+    public function test_google_login_rejects_invalid_id_token_even_with_email(): void
+    {
+        Http::fake([
+            'oauth2.googleapis.com/tokeninfo*' => Http::response(['error' => 'invalid_token'], 400),
+        ]);
+
+        $this->postJson('/api/v1/auth/google', [
+            'id_token'  => 'forged-token',
+            'email'     => 'victim@gymflow.test',
+            'google_id' => 'victim-sub',
+        ])->assertStatus(401)
+          ->assertJsonPath('message', 'Invalid or expired Google ID token.');
+    }
+
+    public function test_google_login_verified_access_token_ignores_spoofed_email(): void
+    {
+        Http::fake([
+            'www.googleapis.com/oauth2/v3/userinfo*' => Http::response([
+                'email'          => 'real.google.user@gymflow.test',
+                'sub'            => 'real-sub-999',
+                'name'           => 'Real Lifter',
+                'email_verified' => true,
+            ], 200),
+        ]);
+
+        $response = $this->postJson('/api/v1/auth/google', [
+            'access_token' => 'valid-oauth-access-token',
+            'email'        => 'spoofed.other@gymflow.test',
+            'google_id'    => 'spoofed-sub',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('user.email', 'real.google.user@gymflow.test');
+    }
+
+    public function test_google_login_rejects_mismatched_id_token_audience_when_configured(): void
+    {
+        config(['services.google.allowed_client_ids' => ['expected-client-id.apps.googleusercontent.com']]);
+
+        Http::fake([
+            'oauth2.googleapis.com/tokeninfo*' => Http::response([
+                'email'          => 'real.google.user@gymflow.test',
+                'sub'            => 'real-sub-999',
+                'aud'            => 'wrong-client-id.apps.googleusercontent.com',
+                'email_verified' => 'true',
+            ], 200),
+        ]);
+
+        $this->postJson('/api/v1/auth/google', [
+            'id_token' => 'valid-token-wrong-aud',
+        ])->assertStatus(401)
+          ->assertJsonPath('message', 'Invalid Google ID token audience.');
+    }
+
+    public function test_google_login_accepts_matching_id_token_audience_when_configured(): void
+    {
+        config(['services.google.allowed_client_ids' => ['expected-client-id.apps.googleusercontent.com']]);
+
+        Http::fake([
+            'oauth2.googleapis.com/tokeninfo*' => Http::response([
+                'email'          => 'real.google.user@gymflow.test',
+                'sub'            => 'real-sub-999',
+                'aud'            => 'expected-client-id.apps.googleusercontent.com',
+                'email_verified' => 'true',
+            ], 200),
+        ]);
+
+        $this->postJson('/api/v1/auth/google', [
+            'id_token' => 'valid-token-right-aud',
+        ])->assertStatus(200)
+          ->assertJsonPath('user.email', 'real.google.user@gymflow.test');
+    }
+
+    public function test_admin_users_and_agent_routes_require_admin_auth(): void
+    {
+        $this->getJson('/api/v1/admin/users')->assertStatus(401);
+        $this->postJson('/api/v1/admin/agent', ['prompt' => 'hi', 'telemetry' => []])->assertStatus(401);
+        $this->getJson('/api/v1/users')->assertStatus(404);
+
+        $member = $this->makeMember();
+        $memberToken = $member->createToken('mobile-app')->plainTextToken;
+
+        $this->withHeader('Authorization', "Bearer {$memberToken}")
+            ->getJson('/api/v1/admin/users')
+            ->assertStatus(403);
+
+        $this->withHeader('Authorization', "Bearer {$memberToken}")
+            ->postJson('/api/v1/admin/agent', ['prompt' => 'hi', 'telemetry' => []])
+            ->assertStatus(403);
+    }
+
+    public function test_admin_users_route_allows_admin_token(): void
+    {
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'must_change_password' => false,
+        ]);
+        $adminToken = $admin->createToken('admin-console')->plainTextToken;
+
+        $this->withHeader('Authorization', "Bearer {$adminToken}")
+            ->getJson('/api/v1/admin/users')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
     }
 }
 

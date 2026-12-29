@@ -296,7 +296,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
             <FeaturesGrid
               isProfileComplete={isProfileComplete}
               onNavigateWorkout={() => navigation.navigate('CatalogTab')}
-              onNavigateMyPlan={() => navigation.navigate('ScheduleScreen')}
+              onNavigateStreak={() => navigation.navigate('StreakScreen')}
               onNavigateProgress={() => navigation.navigate('ProgressTab')}
               onNavigateWater={() => navigation.navigate('WaterIntakeScreen')}
               onNavigateNutrition={() => navigation.navigate('NutritionScreen')}

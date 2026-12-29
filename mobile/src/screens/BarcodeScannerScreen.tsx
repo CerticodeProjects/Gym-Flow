@@ -5,7 +5,7 @@
  * Supports camera mode and dedicated image upload mode (without opening camera).
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -78,36 +78,13 @@ export const BarcodeScannerScreen: React.FC = () => {
     autoRequestPermission: isCameraMode,
   });
 
-  /**
-   * Process a chosen image URI: detects barcode, and looks up macros.
-   */
-  const processImageUri = useCallback(
-    async (uri: string) => {
-      setUploadedImageUri(uri);
-      const detected = await detectBarcodeFromImage(uri);
-      if (detected?.rawValue && isValidFoodBarcode(detected.rawValue)) {
-        setDetectedBarcode(detected.rawValue);
-        await scanBarcodeDirectly(detected.rawValue);
-      } else {
-        setDetectedBarcode(null);
-        Alert.alert(
-          'Barcode Not Detected',
-          'Could not read a barcode from this image. Please make sure the barcode is clear and well-lit, then try again.',
-          [
-            { text: 'Choose Another Image', onPress: handleUploadImage },
-            { text: 'Cancel', style: 'cancel' },
-          ]
-        );
-      }
-    },
-    [scanBarcodeDirectly]
-  );
+  const retryUploadRef = useRef<() => void>(() => {});
 
   /**
    * Triggers image upload from the device gallery.
    * If currently in camera mode, switches to upload mode first so the camera turns off.
    */
-  const handleUploadImage = async () => {
+  const handleUploadImage = useCallback(async () => {
     // Switch to upload mode so CameraView is unmounted and camera hardware stops immediately
     if (mode === 'camera') {
       setMode('upload');
@@ -124,12 +101,43 @@ export const BarcodeScannerScreen: React.FC = () => {
         'Barcode Not Detected',
         'Could not read a barcode from this image. Please make sure the barcode is clear and well-lit, then try again.',
         [
-          { text: 'Choose Another Image', onPress: handleUploadImage },
+          { text: 'Choose Another Image', onPress: () => retryUploadRef.current() },
           { text: 'Cancel', style: 'cancel' },
         ]
       );
     }
-  };
+  }, [mode, pickAndScanImage]);
+
+  useEffect(() => {
+    retryUploadRef.current = () => {
+      void handleUploadImage();
+    };
+  }, [handleUploadImage]);
+
+  /**
+   * Process a chosen image URI: detects barcode, and looks up macros.
+   */
+  const processImageUri = useCallback(
+    async (uri: string) => {
+      setUploadedImageUri(uri);
+      const detected = await detectBarcodeFromImage(uri);
+      if (detected?.rawValue && isValidFoodBarcode(detected.rawValue)) {
+        setDetectedBarcode(detected.rawValue);
+        await scanBarcodeDirectly(detected.rawValue);
+      } else {
+        setDetectedBarcode(null);
+        Alert.alert(
+          'Barcode Not Detected',
+          'Could not read a barcode from this image. Please make sure the barcode is clear and well-lit, then try again.',
+          [
+            { text: 'Choose Another Image', onPress: () => retryUploadRef.current() },
+            { text: 'Cancel', style: 'cancel' },
+          ]
+        );
+      }
+    },
+    [scanBarcodeDirectly]
+  );
 
   /**
    * Automatically process initialImageUri if passed via navigation route param

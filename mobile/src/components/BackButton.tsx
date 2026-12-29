@@ -6,9 +6,11 @@ import {
   type ViewStyle,
   type Insets,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { NavigationContext } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft } from './icons';
+
+const FallbackNavigationContext = React.createContext<any>(null);
 
 export interface BackButtonProps {
   onPress?: () => void;
@@ -35,12 +37,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
   accessibilityLabel = 'Go back',
   testID,
 }) => {
-  let navigation: any = null;
-  try {
-    navigation = useNavigation();
-  } catch {
-    // Safe fallback if used outside NavigationContainer in tests
-  }
+  const navigation = React.useContext(NavigationContext ?? FallbackNavigationContext) as any;
 
   const handlePress = () => {
     try {

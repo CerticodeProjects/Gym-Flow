@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "com.gymflow.mobile",
+      "versionCode": 1,
       "usesCleartextTraffic": true,
       "permissions": [
         "android.permission.INTERNET",
@@ -43,7 +44,9 @@
     },
     "extra": {
       "apiBaseUrl": "http://192.168.1.159:8000",
-      "googleWebClientId": "169743966623-vgg6dq8bv0on98odos7f48f287heehq8.apps.googleusercontent.com"
+      "googleWebClientId": "169743966623-vgg6dq8bv0on98odos7f48f287heehq8.apps.googleusercontent.com",
+      "googleAndroidClientId": "",
+      "googleIosClientId": ""
     },
     "plugins": [
       "expo-secure-store",
@@ -55,6 +58,13 @@
         "expo-camera",
         {
           "cameraPermission": "Allow GymFlow to access your camera to scan food barcodes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow GymFlow to access your photos to set your profile picture.",
+          "cameraPermission": "Allow GymFlow to use your camera to take a profile photo."
         }
       ],
       "expo-local-authentication",

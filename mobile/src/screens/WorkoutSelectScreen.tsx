@@ -137,6 +137,8 @@ const AnimatedViewButton: React.FC<AnimatedViewButtonProps> = React.memo(({ onPr
   );
 });
 
+AnimatedViewButton.displayName = 'AnimatedViewButton';
+
 export const WorkoutSelectScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const {

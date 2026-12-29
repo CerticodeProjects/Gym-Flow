@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Image, StyleSheet, TouchableOpacity, StyleProp, ViewStyle, ImageStyle } from 'react-native';
+import { View, Image, StyleSheet, TouchableOpacity, Platform, StyleProp, ViewStyle, ImageStyle } from 'react-native';
 import { Dumbbell } from './icons';
 import { getLocalWorkoutFrame } from '../assets/workoutAssetMap';
 import { colors, borderRadius } from '../theme';
@@ -88,12 +88,16 @@ export const WorkoutIllustration: React.FC<WorkoutIllustrationProps> = ({
       {assetSource ? (
         <Image
           source={assetSource}
+          tintColor={Platform.OS !== 'web' ? (isLightBg ? '#0A0A0A' : '#FFFFFF') : undefined}
           style={[
             styles.image,
             {
               width: size * 0.78,
               height: size * 0.78,
             },
+            Platform.OS === 'web'
+              ? ({ filter: isLightBg ? 'brightness(0)' : 'none' } as any)
+              : null,
             imageStyle,
           ]}
           resizeMode="contain"
@@ -150,7 +154,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   image: {
-    tintColor: '#0A0A0A', // Enforces strict monochrome line-art
+    alignSelf: 'center',
   },
   fallback: {
     alignItems: 'center',

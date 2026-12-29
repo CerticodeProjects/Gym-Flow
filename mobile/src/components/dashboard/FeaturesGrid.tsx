@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native
 import * as Haptics from 'expo-haptics';
 import {
   Dumbbell,
-  Calendar as CalendarIcon,
+  Flame,
   TrendingUp,
   Droplets,
   Salad,
@@ -14,7 +14,8 @@ import { colors, typography, spacing } from '../../theme';
 interface FeaturesGridProps {
   isProfileComplete: boolean;
   onNavigateWorkout: () => void;
-  onNavigateMyPlan: () => void;
+  onNavigateStreak?: () => void;
+  onNavigateMyPlan?: () => void;
   onNavigateProgress: () => void;
   onNavigateWater: () => void;
   onNavigateNutrition: () => void;
@@ -25,6 +26,7 @@ interface FeaturesGridProps {
 export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
   isProfileComplete,
   onNavigateWorkout,
+  onNavigateStreak,
   onNavigateMyPlan,
   onNavigateProgress,
   onNavigateWater,
@@ -80,23 +82,49 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
           <Text style={styles.quickActionSubtitle}>Routines</Text>
         </TouchableOpacity>
 
-        {/* Card 2: My Plan */}
+        {/* Card 2: Nutrition */}
+        <TouchableOpacity
+          style={styles.quickActionCard}
+          onPress={handleNutritionPress}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Nutrition quick action"
+        >
+          <Salad size={26} color={colors.success} style={styles.quickActionIcon} />
+          <Text style={styles.quickActionTitle}>Nutrition</Text>
+          <Text style={styles.quickActionSubtitle}>Log Food</Text>
+        </TouchableOpacity>
+
+        {/* Card 3: Water */}
+        <TouchableOpacity
+          style={styles.quickActionCard}
+          onPress={handleWaterPress}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Water Tracker quick action"
+        >
+          <Droplets size={26} color={colors.cyan} style={styles.quickActionIcon} />
+          <Text style={styles.quickActionTitle}>Water</Text>
+          <Text style={styles.quickActionSubtitle}>Tracker</Text>
+        </TouchableOpacity>
+
+        {/* Card 4: AI Coach */}
         <TouchableOpacity
           style={styles.quickActionCard}
           onPress={() => {
             triggerHaptic();
-            onNavigateMyPlan();
+            onNavigateAiCoach();
           }}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="My Plan quick action"
+          accessibilityLabel="AI Coach quick action"
         >
-          <CalendarIcon size={26} color={colors.warningAmber} style={styles.quickActionIcon} />
-          <Text style={styles.quickActionTitle}>My Plan</Text>
-          <Text style={styles.quickActionSubtitle}>Schedule</Text>
+          <Sparkles size={26} color={colors.purple} style={styles.quickActionIcon} />
+          <Text style={styles.quickActionTitle}>AI Coach</Text>
+          <Text style={styles.quickActionSubtitle}>Assistant</Text>
         </TouchableOpacity>
 
-        {/* Card 3: Progress */}
+        {/* Card 5: Progress */}
         <TouchableOpacity
           style={styles.quickActionCard}
           onPress={() => {
@@ -112,46 +140,20 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
           <Text style={styles.quickActionSubtitle}>Analytics</Text>
         </TouchableOpacity>
 
-        {/* Card 4: Water */}
-        <TouchableOpacity
-          style={styles.quickActionCard}
-          onPress={handleWaterPress}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Water Tracker quick action"
-        >
-          <Droplets size={26} color={colors.cyan} style={styles.quickActionIcon} />
-          <Text style={styles.quickActionTitle}>Water</Text>
-          <Text style={styles.quickActionSubtitle}>Tracker</Text>
-        </TouchableOpacity>
-
-        {/* Card 5: Nutrition */}
-        <TouchableOpacity
-          style={styles.quickActionCard}
-          onPress={handleNutritionPress}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Nutrition quick action"
-        >
-          <Salad size={26} color={colors.success} style={styles.quickActionIcon} />
-          <Text style={styles.quickActionTitle}>Nutrition</Text>
-          <Text style={styles.quickActionSubtitle}>Log Food</Text>
-        </TouchableOpacity>
-
-        {/* Card 6: AI Coach */}
+        {/* Card 6: Streak */}
         <TouchableOpacity
           style={styles.quickActionCard}
           onPress={() => {
             triggerHaptic();
-            onNavigateAiCoach();
+            (onNavigateStreak ?? onNavigateMyPlan)?.();
           }}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="AI Coach quick action"
+          accessibilityLabel="Streak quick action"
         >
-          <Sparkles size={26} color={colors.purple} style={styles.quickActionIcon} />
-          <Text style={styles.quickActionTitle}>AI Coach</Text>
-          <Text style={styles.quickActionSubtitle}>Assistant</Text>
+          <Flame size={26} color="#FF7A00" style={styles.quickActionIcon} />
+          <Text style={styles.quickActionTitle}>Streak</Text>
+          <Text style={styles.quickActionSubtitle}>Daily Flame</Text>
         </TouchableOpacity>
       </View>
     </View>

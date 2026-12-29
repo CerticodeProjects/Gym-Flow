@@ -89,8 +89,10 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
 
   const { addRecentId } = useRecentWorkoutsStore();
   const {
+    activeUserId,
     customWorkouts,
     archivedWorkouts,
+    hydrateForUser,
     addCustomWorkout,
     removeCustomWorkout,
     archiveCustomWorkout,
@@ -124,6 +126,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
       const [workoutsData] = await Promise.all([
         repo.getWorkouts({ forceRefresh }),
         repo.getProfile().catch(() => null),
+        activeUserId ? hydrateForUser(activeUserId) : Promise.resolve(),
       ]);
       setRawWorkouts(workoutsData);
       const merged = mergeWorkouts(workoutsData);
@@ -136,7 +139,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation }) => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [repo]);
+  }, [repo, activeUserId, hydrateForUser]);
 
   useFocusEffect(
     useCallback(() => {

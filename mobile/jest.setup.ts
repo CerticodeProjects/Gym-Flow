@@ -219,10 +219,12 @@ jest.mock('expo-asset', () => ({
 jest.mock('expo-camera', () => {
   const React = require('react');
   const { View } = require('react-native');
+  const MockCameraView = React.forwardRef((props: any, ref: any) =>
+    React.createElement(View, { testID: 'mock-camera-view', ...props, ref })
+  );
+  MockCameraView.displayName = 'CameraView';
   return {
-    CameraView: React.forwardRef((props: any, ref: any) =>
-      React.createElement(View, { testID: 'mock-camera-view', ...props, ref })
-    ),
+    CameraView: MockCameraView,
     useCameraPermissions: () => [
       { granted: true, canAskAgain: true, status: 'granted', expires: 'never' },
       jest.fn().mockResolvedValue({ granted: true, canAskAgain: true, status: 'granted' }),

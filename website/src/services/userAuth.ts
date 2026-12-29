@@ -180,7 +180,7 @@ class UserAuthService {
 
   private async syncWithBackend(user: GoogleUser, accessToken?: string) {
     try {
-      await fetch(apiUrl('/auth/google'), {
+      const res = await fetch(apiUrl('/auth/google'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -191,8 +191,12 @@ class UserAuthService {
           access_token: accessToken,
         }),
       });
-    } catch {
+      if (!res.ok) {
+        console.warn(`[GymFlow] Google backend sync returned HTTP ${res.status}.`);
+      }
+    } catch (err) {
       // Backend sync is non-blocking for frontend session
+      console.warn('[GymFlow] Failed to sync Google account with backend:', err);
     }
   }
 
