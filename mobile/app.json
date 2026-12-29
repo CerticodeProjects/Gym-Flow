@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "GymFlow",
-    "slug": "gymflow-mobile",
+    "owner": "certicodes-team",
+    "slug": "certicode-gymflow",
     "scheme": "gymflow",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -45,8 +46,11 @@
     "extra": {
       "apiBaseUrl": "http://192.168.1.159:8000",
       "googleWebClientId": "169743966623-vgg6dq8bv0on98odos7f48f287heehq8.apps.googleusercontent.com",
-      "googleAndroidClientId": "",
-      "googleIosClientId": ""
+      "googleAndroidClientId": "169743966623-epgomdsckoe17267112dfdosqesru5v6.apps.googleusercontent.com",
+      "googleIosClientId": "",
+      "eas": {
+        "projectId": "c8acee59-8eb9-4408-b8b2-8e3122fa74fe"
+      }
     },
     "plugins": [
       "expo-secure-store",

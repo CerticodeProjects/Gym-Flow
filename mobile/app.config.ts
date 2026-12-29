@@ -12,7 +12,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return {
     ...config,
     name: config.name ?? 'GymFlow',
-    slug: config.slug ?? 'gymflow-mobile',
+    owner: config.owner ?? 'certicodes-team',
+    slug: config.slug ?? 'certicode-gymflow',
     android: {
       ...config.android,
       usesCleartextTraffic,

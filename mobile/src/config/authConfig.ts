@@ -23,7 +23,7 @@ export const GOOGLE_AUTH_CONFIG = {
   androidClientId:
     process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ||
     Constants.expoConfig?.extra?.googleAndroidClientId ||
-    '',
+    '169743966623-epgomdsckoe17267112dfdosqesru5v6.apps.googleusercontent.com',
 };
 
 export const isGoogleAuthLiveConfigured = (): boolean => {
