@@ -647,6 +647,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       <View style={styles.header}>
         <View style={styles.navBar}>
           <BackButton
+            color="#FFFFFF"
             onPress={handleBack}
             accessibilityLabel="Go back"
           />

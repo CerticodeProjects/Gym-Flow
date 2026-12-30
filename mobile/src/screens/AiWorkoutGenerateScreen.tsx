@@ -187,6 +187,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
         <View style={styles.setupHeader}>
           <View style={styles.setupNavBar}>
             <BackButton
+              color="#FFFFFF"
               onPress={() => {
                 if (currentStep === 1) {
                   navigation.goBack();

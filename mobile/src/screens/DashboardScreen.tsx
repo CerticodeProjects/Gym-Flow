@@ -328,7 +328,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
         workout={pendingGeneratedWorkout}
         onViewWorkouts={() => {
           setPendingGeneratedWorkout(null);
-          navigation.navigate('CatalogTab');
+          navigation.navigate('CatalogTab', { initialTab: 'personalized' });
         }}
         onStartWorkout={(routineId) => {
           setPendingGeneratedWorkout(null);

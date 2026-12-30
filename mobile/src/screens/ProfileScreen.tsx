@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import {
   View,
@@ -13,6 +13,7 @@ import {
   Switch,
   Modal,
   Platform,
+  PanResponder,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -32,6 +33,11 @@ import {
   Bell,
   FileText,
   HelpCircle,
+  Volume2,
+  Volume1,
+  VolumeX,
+  Minus,
+  Plus,
   X,
 } from '../components/icons';
 import { BackButton } from '../components/BackButton';
@@ -46,7 +52,12 @@ import {
   enableWorkoutReminders,
   disableWorkoutReminders,
 } from '../services/notificationsService';
-import { playClickSound } from '../services/soundService';
+import {
+  playClickSound,
+  loadSoundVolume,
+  setSoundVolume,
+  previewClickSound,
+} from '../services/soundService';
 import type { Preferences, MemberProfile } from '../types';
 
 function getInitials(name?: string | null): string {
@@ -77,6 +88,11 @@ export const ProfileScreen: React.FC = () => {
 
   // Settings Toggles (Persisted via SecureStore)
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [soundVolume, setSoundVolumeState] = useState(0.7);
+  const [isSoundOpen, setIsSoundOpen] = useState(false);
+  const sliderTrackWidthRef = useRef(260);
+  const sliderTrackPageXRef = useRef(0);
+  const sliderTrackRef = useRef<View>(null);
 
   useEffect(() => {
     (async () => {
@@ -88,8 +104,52 @@ export const ProfileScreen: React.FC = () => {
       } catch {
         // Fallback
       }
+      const vol = await loadSoundVolume();
+      setSoundVolumeState(vol);
     })();
   }, [user?.id]);
+
+  const applyVolume = useCallback((next: number, playPreview = false) => {
+    const clamped = Math.max(0, Math.min(1, Math.round(next * 20) / 20));
+    setSoundVolumeState(clamped);
+    void setSoundVolume(clamped);
+    if (playPreview && clamped > 0) {
+      previewClickSound(clamped);
+    }
+  }, []);
+
+  const updateVolumeFromPageX = useCallback((pageX: number, preview = false) => {
+    const width = sliderTrackWidthRef.current;
+    if (width <= 0) return;
+    const rel = (pageX - sliderTrackPageXRef.current) / width;
+    applyVolume(rel, preview);
+  }, [applyVolume]);
+
+  const soundSliderPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        const { pageX } = evt.nativeEvent;
+        sliderTrackRef.current?.measureInWindow((x, _y, w) => {
+          if (w > 0) {
+            sliderTrackPageXRef.current = x;
+            sliderTrackWidthRef.current = w;
+          }
+          updateVolumeFromPageX(pageX, false);
+        });
+      },
+      onPanResponderMove: (evt) => {
+        updateVolumeFromPageX(evt.nativeEvent.pageX, false);
+      },
+      onPanResponderRelease: (evt) => {
+        updateVolumeFromPageX(evt.nativeEvent.pageX, true);
+        try {
+          Haptics.selectionAsync();
+        } catch {}
+      },
+    })
+  ).current;
 
   const handleToggleReminders = async (enabled: boolean) => {
     playClickSound();
@@ -390,6 +450,39 @@ export const ProfileScreen: React.FC = () => {
               ariaLabel="Workout reminders toggle"
             />
           </View>
+
+          <View style={styles.groupedDivider} />
+
+          {/* Sound Effects Volume */}
+          <TouchableOpacity
+            style={styles.groupedItem}
+            onPress={() => {
+              playClickSound();
+              try {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              } catch {}
+              setIsSoundOpen(true);
+            }}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Sound settings"
+          >
+            {soundVolume <= 0 ? (
+              <VolumeX size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
+            ) : soundVolume < 0.5 ? (
+              <Volume1 size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
+            ) : (
+              <Volume2 size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
+            )}
+            <View style={styles.groupedItemTextCol}>
+              <Text style={styles.groupedItemTitle}>Sound</Text>
+              <Text style={styles.groupedItemSubtitle}>Button sound effects volume</Text>
+            </View>
+            <Text style={styles.soundValueText}>
+              {soundVolume <= 0 ? 'Muted' : `${Math.round(soundVolume * 100)}%`}
+            </Text>
+            <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
+          </TouchableOpacity>
         </View>
 
         {/* Section 2: Biometrics & Calibration */}
@@ -627,6 +720,167 @@ export const ProfileScreen: React.FC = () => {
               onPress={() => setIsMembershipOpen(false)}
             >
               <Text style={styles.modalPrimaryBtnText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Sound Effects Volume Modal */}
+      <Modal
+        visible={isSoundOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsSoundOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setIsSoundOpen(false)}
+          />
+          <View
+            style={[
+              styles.modalContent,
+              { paddingBottom: Math.max(insets.bottom, 24) + 24 },
+            ]}
+          >
+            <View style={styles.modalDragHandle} />
+
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Sound Effects</Text>
+              <TouchableOpacity
+                style={styles.modalCloseBtn}
+                onPress={() => {
+                  playClickSound();
+                  setIsSoundOpen(false);
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                activeOpacity={0.7}
+              >
+                <X size={16} color="rgba(255, 255, 255, 0.7)" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.soundPercentRow}>
+              <View style={styles.soundIconBadge}>
+                {soundVolume <= 0 ? (
+                  <VolumeX size={20} color="#FFFFFF" strokeWidth={2} />
+                ) : soundVolume < 0.5 ? (
+                  <Volume1 size={20} color="#FFFFFF" strokeWidth={2} />
+                ) : (
+                  <Volume2 size={20} color="#FFFFFF" strokeWidth={2} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.soundModalSubtitle}>Button & Feedback Volume</Text>
+                <Text style={styles.soundModalHint}>
+                  Applies to button clicks, streak swoosh, and workout chimes.
+                </Text>
+              </View>
+              <Text style={styles.soundBigPercent}>
+                {soundVolume <= 0 ? 'Mute' : `${Math.round(soundVolume * 100)}%`}
+              </Text>
+            </View>
+
+            {/* Draggable Volume Slider */}
+            <View style={styles.soundSliderControlsRow}>
+              <TouchableOpacity
+                style={styles.soundStepBtn}
+                onPress={() => applyVolume(soundVolume - 0.1, true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Decrease volume"
+              >
+                <Minus size={18} color="#FFFFFF" strokeWidth={2.4} />
+              </TouchableOpacity>
+
+              <View
+                ref={sliderTrackRef}
+                style={styles.soundSliderHitArea}
+                onLayout={(e) => {
+                  sliderTrackWidthRef.current = e.nativeEvent.layout.width;
+                  sliderTrackRef.current?.measureInWindow((x, _y, w) => {
+                    sliderTrackPageXRef.current = x;
+                    if (w > 0) sliderTrackWidthRef.current = w;
+                  });
+                }}
+                {...soundSliderPanResponder.panHandlers}
+              >
+                <View style={styles.soundSliderTrack}>
+                  <View
+                    style={[
+                      styles.soundSliderFill,
+                      { width: `${Math.round(soundVolume * 100)}%` },
+                    ]}
+                  />
+                </View>
+                <View
+                  style={[
+                    styles.soundSliderThumb,
+                    { left: `${Math.round(soundVolume * 100)}%` },
+                  ]}
+                />
+              </View>
+
+              <TouchableOpacity
+                style={styles.soundStepBtn}
+                onPress={() => applyVolume(soundVolume + 0.1, true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Increase volume"
+              >
+                <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Quick Presets */}
+            <View style={styles.goalPillsRow}>
+              {[
+                { label: 'Mute', value: 0 },
+                { label: '25%', value: 0.25 },
+                { label: '50%', value: 0.5 },
+                { label: '75%', value: 0.75 },
+                { label: '100%', value: 1 },
+              ].map((preset) => {
+                const isSelected = Math.abs(soundVolume - preset.value) < 0.03;
+                return (
+                  <TouchableOpacity
+                    key={preset.label}
+                    style={[styles.goalPill, isSelected && styles.goalPillActive]}
+                    onPress={() => applyVolume(preset.value, preset.value > 0)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.goalPillText, isSelected && styles.goalPillTextActive]}>
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              style={[styles.modalSecondaryBtn, { marginTop: 18, marginBottom: 10 }]}
+              onPress={() => previewClickSound(soundVolume)}
+              disabled={soundVolume <= 0}
+              activeOpacity={0.75}
+            >
+              <Text
+                style={[
+                  styles.modalSecondaryBtnText,
+                  soundVolume <= 0 && { opacity: 0.4 },
+                ]}
+              >
+                {soundVolume <= 0 ? 'Sound Muted' : 'Test Sound'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modalPrimaryBtn}
+              onPress={() => {
+                playClickSound();
+                setIsSoundOpen(false);
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.modalPrimaryBtnText}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1365,5 +1619,97 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: typography.fonts.headingMedium,
     fontWeight: '600',
+  },
+  // Sound Settings styles
+  soundValueText: {
+    fontSize: 14,
+    fontFamily: typography.fonts.headingMedium,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginRight: 8,
+  },
+  soundPercentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 20,
+  },
+  soundIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  soundModalSubtitle: {
+    fontSize: 14,
+    fontFamily: typography.fonts.headingBold,
+    color: '#FFFFFF',
+    marginBottom: 2,
+  },
+  soundModalHint: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.5)',
+    lineHeight: 16,
+  },
+  soundBigPercent: {
+    fontSize: 18,
+    fontFamily: typography.fonts.headingBold,
+    color: '#FFFFFF',
+    minWidth: 48,
+    textAlign: 'right',
+  },
+  soundSliderControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 20,
+  },
+  soundStepBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  soundSliderHitArea: {
+    flex: 1,
+    height: 36,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  soundSliderTrack: {
+    width: '100%',
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    overflow: 'hidden',
+  },
+  soundSliderFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  soundSliderThumb: {
+    position: 'absolute',
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    marginLeft: -11,
+    top: 7,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 4,
   },
 });

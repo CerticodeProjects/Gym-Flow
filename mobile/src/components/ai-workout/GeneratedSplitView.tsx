@@ -56,6 +56,7 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
       {/* Top Navigation Bar */}
       <View style={styles.step4NavBar}>
         <BackButton
+          color="#FFFFFF"
           onPress={onBack}
           accessibilityLabel="Back to setup"
         />

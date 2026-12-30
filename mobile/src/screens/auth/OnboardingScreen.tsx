@@ -11,9 +11,11 @@ import {
   Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as SecureStore from 'expo-secure-store';
 import {
   ArrowRight,
   AlertCircle,
+  Bell,
   Zap,
   Sparkles,
   Bot,
@@ -36,6 +38,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useDevMockStore } from '../../store/devMockStore';
 import { AgenticLoadingStep } from '../../components/ai-workout/AgenticLoadingStep';
 import { playClickSound, playWorkoutSuccessSound } from '../../services/soundService';
+import { requestNotificationPermission } from '../../services/notificationsService';
 
 interface OnboardingScreenProps {
   route?: {
@@ -399,10 +402,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
   const initialLastName = nameParts.slice(1).join(' ') || (isAutofill ? 'Doe' : '');
 
   // 1 to 7: Question steps
-  // 8: Agentic Loading Screen
-  // 9: "Your Plan is Ready" Blurred Screen
+  // 8: Notification Permission Step
+  // 9: Agentic Loading Screen
   const [currentStep, setCurrentStep] = useState(1);
-  const totalQuestionSteps = 7;
+  const totalQuestionSteps = 8;
+  const [isRequestingNotif, setIsRequestingNotif] = useState(false);
 
   // Step 1: Names
   const [firstName, setFirstName] = useState(initialFirstName);
@@ -474,9 +478,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
 
   const proceedToHomeRef = useRef<() => Promise<void>>(async () => {});
 
-  // Agentic Loading spinner, dots & step sequencing
+  // Agentic Loading spinner, dots & step sequencing (Step 9)
   useEffect(() => {
-    if (currentStep === 8) {
+    if (currentStep === 9) {
       // Continuous rotating spinner for active step
       const spinLoop = Animated.loop(
         Animated.timing(spinAnim, {
@@ -509,7 +513,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
             Animated.timing(dotAnim3, { toValue: 1, duration: 250, useNativeDriver: Platform.OS !== 'web' }),
           ]),
         ]).start(() => {
-          if (isMounted && currentStep === 8) {
+          if (isMounted && currentStep === 9) {
             animateDots();
           }
         });
@@ -739,28 +743,58 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
         return;
       }
 
-      if (generateWorkoutPreference === 'yes') {
-        try {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-        } catch {
-          // Ignore
-        }
-        transitionToStep(8, 'forward');
-      } else {
-        // 'no' (for experienced lifters) - proceed directly to login/signup without generated plan
-        try {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        } catch {
-          // Ignore
-        }
-        handleSkipPlan();
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      } catch {
+        // Ignore
       }
+      transitionToStep(8, 'forward');
       return;
     }
   };
 
+  const finishAfterNotifications = () => {
+    if (generateWorkoutPreference === 'yes') {
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      } catch {}
+      transitionToStep(9, 'forward');
+    } else {
+      handleSkipPlan();
+    }
+  };
+
+  const handleAllowNotifications = async () => {
+    playClickSound();
+    if (isRequestingNotif) return;
+    setIsRequestingNotif(true);
+    try {
+      const res = await requestNotificationPermission(18, 0);
+      try {
+        await SecureStore.setItemAsync(
+          `gymflow_reminders_enabled_${googleUser?.id || 'default'}`,
+          res.granted ? 'true' : 'false'
+        );
+      } catch {}
+    } finally {
+      setIsRequestingNotif(false);
+    }
+    finishAfterNotifications();
+  };
+
+  const handleSkipNotifications = async () => {
+    playClickSound();
+    try {
+      await SecureStore.setItemAsync(
+        `gymflow_reminders_enabled_${googleUser?.id || 'default'}`,
+        'false'
+      );
+    } catch {}
+    finishAfterNotifications();
+  };
+
   const handleBack = () => {
-    if (currentStep > 1 && currentStep <= 7) {
+    if (currentStep > 1 && currentStep <= 8) {
       transitionToStep(currentStep - 1, 'backward');
     } else if (currentStep === 1) {
       navigation.navigate('Login');
@@ -989,10 +1023,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Standard iOS Navigation Header & Continuous Slim Animated Progress Bar */}
-        {currentStep <= 7 && (
+        {currentStep <= 8 && (
           <View style={styles.header}>
             <View style={styles.navBar}>
               <BackButton
+                color="#FFFFFF"
                 onPress={handleBack}
                 accessibilityLabel="Go back"
               />
@@ -1015,7 +1050,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
           style={styles.scrollContainer}
           contentContainerStyle={[
             styles.scrollContent,
-            currentStep === 8 && styles.centerScrollContent,
+            (currentStep === 8 || currentStep === 9) && styles.centerScrollContent,
           ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -1023,7 +1058,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
           <Animated.View
             style={[
               styles.stepAnimatedWrapper,
-              currentStep === 8 && { justifyContent: 'center' },
+              (currentStep === 8 || currentStep === 9) && { justifyContent: 'center' },
               {
                 opacity: fadeAnim,
                 transform: [{ translateX: slideAnim }],
@@ -1253,9 +1288,36 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
             )}
 
             {/* ============================================================ */}
-            {/* STEP 8: AGENTIC AI SYNTHESIS LOADING SCREEN                 */}
+            {/* STEP 8: NOTIFICATION PERMISSION                              */}
             {/* ============================================================ */}
             {currentStep === 8 && (
+              <View style={styles.notifStepContainer}>
+                <View style={styles.notifIconCircle}>
+                  <Bell size={40} color="#FFFFFF" strokeWidth={2} />
+                </View>
+
+                <StepTitleGroup
+                  title="Allow notifications"
+                  subtitle="Get daily workout reminders, streak alerts, and coaching nudges so you never miss a session."
+                  stepKey={currentStep}
+                />
+
+                <View style={styles.notifPreviewCard}>
+                  <View style={styles.notifPreviewDot} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.notifPreviewTitle}>GymFlow · Daily Reminder</Text>
+                    <Text style={styles.notifPreviewBody}>
+                      Time to train! Open GymFlow and keep your streak alive.
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* ============================================================ */}
+            {/* STEP 9: AGENTIC AI SYNTHESIS LOADING SCREEN                  */}
+            {/* ============================================================ */}
+            {currentStep === 9 && (
               <View style={styles.agenticContainer}>
                 <AgenticLoadingStep
                   agentStepIndex={agentStepIndex}
@@ -1282,21 +1344,37 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
               onPress={handleNext}
               activeOpacity={0.8}
               accessibilityRole="button"
-              accessibilityLabel={
-                currentStep === 7
-                  ? generateWorkoutPreference === 'no'
-                    ? 'Continue to App'
-                    : 'Generate My Plan'
-                  : 'Continue'
-              }
+              accessibilityLabel="Continue"
+            >
+              <Text style={styles.primaryButtonText}>Continue</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {currentStep === 8 && (
+          <View style={styles.footer}>
+            <TouchableOpacity
+              style={[styles.primaryButton, isRequestingNotif && styles.primaryButtonDisabled]}
+              onPress={handleAllowNotifications}
+              disabled={isRequestingNotif}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Allow Notifications"
             >
               <Text style={styles.primaryButtonText}>
-                {currentStep === 7
-                  ? generateWorkoutPreference === 'no'
-                    ? 'Continue to App'
-                    : 'Generate My Plan'
-                  : 'Continue'}
+                {isRequestingNotif ? 'Opening Prompt…' : 'Allow Notifications'}
               </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.notifSkipBtn}
+              onPress={handleSkipNotifications}
+              disabled={isRequestingNotif}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Not Now"
+            >
+              <Text style={styles.notifSkipBtnText}>Not Now</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1542,5 +1620,65 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  notifStepContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 8,
+  },
+  notifIconCircle: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  notifPreviewCard: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'rgba(28, 28, 30, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 8,
+  },
+  notifPreviewDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#EC6B3D',
+  },
+  notifPreviewTitle: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 2,
+  },
+  notifPreviewBody: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 12.5,
+    color: 'rgba(255, 255, 255, 0.6)',
+    lineHeight: 17,
+  },
+  notifSkipBtn: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  notifSkipBtnText: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 15,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.58)',
   },
 });

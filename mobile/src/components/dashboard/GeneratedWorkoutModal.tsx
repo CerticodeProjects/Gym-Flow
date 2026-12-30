@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Dumbbell, Clock, Flame, ChevronRight } from '../icons';
+import { playClickSound } from '../../services/soundService';
 
 interface GeneratedWorkoutModalProps {
   workout: any | null;
@@ -19,6 +20,7 @@ export const GeneratedWorkoutModal: React.FC<GeneratedWorkoutModalProps> = ({
   if (!workout) return null;
 
   const handleViewWorkouts = () => {
+    playClickSound();
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {}
@@ -99,15 +101,15 @@ export const GeneratedWorkoutModal: React.FC<GeneratedWorkoutModalProps> = ({
             )}
           </View>
 
-          {/* View My Workouts Button */}
+          {/* View Personalized Workout Button */}
           <TouchableOpacity
             style={styles.generatedProceedBtn}
             onPress={handleViewWorkouts}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel="View my workouts"
+            accessibilityLabel="View personalized workout"
           >
-            <Text style={styles.generatedProceedBtnText}>View My Workouts</Text>
+            <Text style={styles.generatedProceedBtnText}>View Personalized Workout</Text>
             <ChevronRight size={18} color="#000000" strokeWidth={2.4} style={{ marginLeft: 4 }} />
           </TouchableOpacity>
 

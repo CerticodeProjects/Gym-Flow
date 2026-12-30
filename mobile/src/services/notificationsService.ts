@@ -98,6 +98,57 @@ export async function enableWorkoutReminders(
   }
 }
 
+export async function requestNotificationPermission(
+  hour: number = 18,
+  minute: number = 0
+): Promise<{ granted: boolean; status: string }> {
+  if (Platform.OS === 'web') {
+    return { granted: true, status: 'granted' };
+  }
+
+  try {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+        name: 'Workout Reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 200, 150, 200],
+        lightColor: '#EC6B3D',
+      });
+    }
+
+    const existing = await Notifications.getPermissionsAsync();
+    let status = existing.status;
+
+    if (status !== 'granted') {
+      const requested = await Notifications.requestPermissionsAsync();
+      status = requested.status;
+    }
+
+    if (status === 'granted') {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Time to Train',
+          body: 'Stay consistent — open GymFlow and log your session to keep your daily streak going!',
+          sound: true,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour,
+          minute,
+          channelId: Platform.OS === 'android' ? CHANNEL_ID : undefined,
+        },
+      });
+      return { granted: true, status };
+    }
+
+    return { granted: false, status };
+  } catch (err) {
+    console.warn('[NotificationsService] requestNotificationPermission error:', err);
+    return { granted: false, status: 'error' };
+  }
+}
+
 export async function disableWorkoutReminders(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
