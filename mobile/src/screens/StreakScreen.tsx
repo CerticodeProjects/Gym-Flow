@@ -1,39 +1,136 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
   Platform,
   Image,
   RefreshControl,
+  Animated,
+  Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import * as SecureStore from 'expo-secure-store';
 import { Check } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import * as Haptics from 'expo-haptics';
 import { typography } from '../theme';
 import { getStreakData, StreakData } from '../services/streakService';
 import { getSyncRepository } from '../sync/SyncRepository';
+import { useAuthStore } from '../store/authStore';
+import { playStreakSwooshSound } from '../services/soundService';
+
+const APPLE_FONT_FAMILY = Platform.OS === 'web'
+  ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+  : 'Manrope-Regular';
+
+const LAST_SEEN_STREAK_KEY = 'gymflow_last_seen_streak_';
 
 interface StreakScreenProps {
   navigation: any;
 }
 
 export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
+  const userId = useAuthStore((s) => s.user?.id);
   const [streakData, setStreakData] = useState<StreakData | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Upward rolling number transition (old number vanishes upward, new number rises upward)
+  const [prevAnimatedCount, setPrevAnimatedCount] = useState<number | null>(null);
+  const rollProgress = useRef(new Animated.Value(1)).current;
+
+  // Duplicate golden checked circle transfer animation on This Week row
+  const [weekRowWidth, setWeekRowWidth] = useState<number>(0);
+  const [transferAnimState, setTransferAnimState] = useState<{
+    fromIdx: number;
+    toIdx: number;
+  } | null>(null);
+  const transferProgress = useRef(new Animated.Value(0)).current;
+  const todayPopScale = useRef(new Animated.Value(1)).current;
+  const animatedOnceRef = useRef(false);
+
+  const triggerStreakCelebration = useCallback(
+    (fromNum: number, toNum: number, data: StreakData) => {
+      setPrevAnimatedCount(fromNum);
+      rollProgress.setValue(0);
+
+      // Swoosh sound + tactile feedback
+      playStreakSwooshSound();
+      try {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {}
+
+      Animated.timing(rollProgress, {
+        toValue: 1,
+        duration: 540,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }).start(() => {
+        setPrevAnimatedCount(null);
+      });
+
+      // Duplicate yellow check transfer animation toward today's circle
+      const todayIdx = data.weekDays.findIndex((d) => d.isToday && d.active);
+      if (todayIdx >= 0) {
+        const fromIdx = todayIdx > 0 && data.weekDays[todayIdx - 1]?.active ? todayIdx - 1 : Math.max(0, todayIdx - 1);
+        setTransferAnimState({ fromIdx, toIdx: todayIdx });
+        transferProgress.setValue(0);
+        todayPopScale.setValue(0.65);
+
+        Animated.sequence([
+          Animated.timing(transferProgress, {
+            toValue: 1,
+            duration: 520,
+            easing: Easing.bezier(0.25, 1, 0.5, 1),
+            useNativeDriver: true,
+          }),
+          Animated.spring(todayPopScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 160,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          setTransferAnimState(null);
+        });
+      }
+    },
+    [rollProgress, transferProgress, todayPopScale]
+  );
 
   const loadStreak = useCallback(async () => {
     try {
       const data = await getStreakData();
       setStreakData(data);
+
+      // Detect streak increment since last visit (e.g. 0 -> 1 or 1 -> 2)
+      const storageKey = `${LAST_SEEN_STREAK_KEY}${userId ?? 'default'}`;
+      let lastSeen: number | null = null;
+      try {
+        const raw = await SecureStore.getItemAsync(storageKey);
+        if (raw !== null) {
+          const parsed = parseInt(raw, 10);
+          if (!isNaN(parsed)) lastSeen = parsed;
+        }
+      } catch {}
+
+      if (data.streakCount > 0 && !animatedOnceRef.current) {
+        if (lastSeen === null || data.streakCount > lastSeen) {
+          animatedOnceRef.current = true;
+          const startFrom = lastSeen !== null ? lastSeen : Math.max(0, data.streakCount - 1);
+          triggerStreakCelebration(startFrom, data.streakCount, data);
+        }
+      }
+
+      try {
+        await SecureStore.setItemAsync(storageKey, String(data.streakCount));
+      } catch {}
     } catch {
       // Ignore load error
     }
-  }, []);
+  }, [userId, triggerStreakCelebration]);
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -47,8 +144,8 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
 
   useFocusEffect(
     useCallback(() => {
+      animatedOnceRef.current = false;
       loadStreak();
-      // Optimistically fetch remote progress history if available
       try {
         const repo = getSyncRepository();
         repo
@@ -81,16 +178,48 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
   const weekDays = streakData?.weekDays ?? [];
   const workedOutToday = Boolean(streakData?.workedOutToday);
 
+  // Upward roll interpolations
+  const oldNumberTranslateY = rollProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -44],
+  });
+  const oldNumberOpacity = rollProgress.interpolate({
+    inputRange: [0, 0.55, 1],
+    outputRange: [1, 0.15, 0],
+  });
+  const newNumberTranslateY = rollProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [44, 0],
+  });
+  const newNumberOpacity = rollProgress.interpolate({
+    inputRange: [0, 0.35, 1],
+    outputRange: [0, 0.85, 1],
+  });
+
+  // Transfer circle geometry across the 7-day row
+  const slotStep = weekDays.length > 1 && weekRowWidth > 36
+    ? (weekRowWidth - 36) / (weekDays.length - 1)
+    : 0;
+  const transferFromX = transferAnimState ? transferAnimState.fromIdx * slotStep : 0;
+  const transferToX = transferAnimState ? transferAnimState.toIdx * slotStep : 0;
+  const transferTranslateX = transferProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [transferFromX, transferToX],
+  });
+  const transferScale = transferProgress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0.95, 1.18, 1],
+  });
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      {/* Top Navigation Bar */}
-      <View style={styles.navBar}>
+      {/* Left-aligned Header matching ProgressScreen & CatalogScreen */}
+      <View style={styles.headerRow}>
         <BackButton
           onPress={handleBack}
           accessibilityLabel="Go back"
         />
-        <Text style={styles.navTitle}>Daily Streak</Text>
-        <View style={styles.navSpacer} />
+        <Text style={styles.headerTitle}>Daily Streak</Text>
       </View>
 
       <ScrollView
@@ -114,8 +243,37 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
             resizeMode="contain"
           />
 
-          {/* Streak Number and Headline */}
-          <Text style={styles.streakNumber}>{streakCount}</Text>
+          {/* Upward-Rolling Streak Number */}
+          <View style={styles.streakNumberStage}>
+            {prevAnimatedCount !== null && (
+              <Animated.Text
+                style={[
+                  styles.streakNumber,
+                  styles.streakNumberAbsolute,
+                  {
+                    opacity: oldNumberOpacity,
+                    transform: [{ translateY: oldNumberTranslateY }],
+                  },
+                ]}
+              >
+                {prevAnimatedCount}
+              </Animated.Text>
+            )}
+            <Animated.Text
+              style={[
+                styles.streakNumber,
+                prevAnimatedCount !== null
+                  ? {
+                      opacity: newNumberOpacity,
+                      transform: [{ translateY: newNumberTranslateY }],
+                    }
+                  : null,
+              ]}
+            >
+              {streakCount}
+            </Animated.Text>
+          </View>
+
           <Text style={styles.streakTitle}>{streakTitle}</Text>
           <Text style={styles.streakSubtitle}>{streakSubtitle}</Text>
         </View>
@@ -142,7 +300,7 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
           </View>
         </View>
 
-        {/* Week Days Tracker Row (Clean Circle + Checkmark UI) */}
+        {/* This Week Section — laid directly on main #000000 background (no card container) */}
         <View style={styles.weekCalendarSection}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionHeaderTitle}>This Week</Text>
@@ -151,37 +309,57 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
             </Text>
           </View>
 
-          <View style={styles.weekCard}>
-            <View style={styles.weekDaysRow}>
-              {weekDays.map((item) => {
-                const singleLetter = item.day ? item.day.charAt(0).toUpperCase() : '';
-                return (
-                  <View key={item.day} style={styles.dayCol}>
-                    <Text
-                      style={[
-                        styles.dayNameText,
-                        item.active && styles.dayNameTextActive,
-                        item.isToday && styles.dayNameTextToday,
-                      ]}
-                    >
-                      {singleLetter}
-                    </Text>
+          <View
+            style={styles.weekDaysRow}
+            onLayout={(e) => setWeekRowWidth(e.nativeEvent.layout.width)}
+          >
+            {weekDays.map((item) => {
+              const singleLetter = item.day ? item.day.charAt(0).toUpperCase() : '';
+              return (
+                <View key={item.day} style={styles.dayCol}>
+                  <Text
+                    style={[
+                      styles.dayNameText,
+                      item.active && styles.dayNameTextActive,
+                      item.isToday && styles.dayNameTextToday,
+                    ]}
+                  >
+                    {singleLetter}
+                  </Text>
 
-                    <View
-                      style={[
-                        styles.dayCircle,
-                        item.active ? styles.dayCircleActive : styles.dayCircleInactive,
-                        item.isToday && !item.active && styles.dayCircleTodayOutline,
-                      ]}
-                    >
-                      {item.active ? (
-                        <Check size={18} color="#FFFFFF" strokeWidth={3} />
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
+                  <Animated.View
+                    style={[
+                      styles.dayCircle,
+                      item.active ? styles.dayCircleActive : styles.dayCircleInactive,
+                      item.isToday && !item.active && styles.dayCircleTodayOutline,
+                      item.isToday && item.active ? { transform: [{ scale: todayPopScale }] } : null,
+                    ]}
+                  >
+                    {item.active ? (
+                      <Check size={18} color="#FFFFFF" strokeWidth={3} />
+                    ) : null}
+                  </Animated.View>
+                </View>
+              );
+            })}
+
+            {/* Duplicated Yellow Checked Circle Transferring to Current Day */}
+            {transferAnimState && slotStep > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.transferCircleOverlay,
+                  {
+                    transform: [
+                      { translateX: transferTranslateX },
+                      { scale: transferScale },
+                    ],
+                  },
+                ]}
+              >
+                <Check size={18} color="#FFFFFF" strokeWidth={3} />
+              </Animated.View>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -198,25 +376,21 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
-  navBar: {
-    height: 56,
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    backgroundColor: 'transparent',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
     zIndex: 10,
   },
-  navSpacer: {
-    width: 38,
-    height: 38,
-  },
-  navTitle: {
-    fontFamily: typography.fonts.headingBold,
-    fontSize: 20,
-    fontWeight: '800',
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.2,
     color: '#FFFFFF',
-    letterSpacing: -0.3,
+    fontFamily: APPLE_FONT_FAMILY,
   },
   scrollView: {
     flex: 1,
@@ -231,7 +405,7 @@ const styles = StyleSheet.create({
   heroSection: {
     alignItems: 'center',
     position: 'relative',
-    marginTop: 10,
+    marginTop: 8,
     marginBottom: 24,
   },
   heroFlameGif: {
@@ -241,10 +415,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 6,
   },
-  capsuleFlameGif: {
-    width: 22,
-    height: 22,
-    marginBottom: 2,
+  streakNumberStage: {
+    height: 74,
+    minWidth: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  streakNumberAbsolute: {
+    position: 'absolute',
   },
   streakNumber: {
     fontFamily: typography.fonts.headingBlack || typography.fonts.headingBold,
@@ -290,12 +470,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 16,
     elevation: 6,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(20px) saturate(190%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(190%)',
-        } as any)
-      : {}),
   },
   statColumn: {
     flex: 1,
@@ -327,7 +501,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginBottom: 14,
+    marginBottom: 16,
     paddingHorizontal: 2,
   },
   sectionHeaderTitle: {
@@ -344,23 +518,16 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Week Days Tracker Row
+  // Week Days Tracker Row directly on #000000 background (no container card)
   weekCalendarSection: {
-    paddingHorizontal: 2,
+    paddingHorizontal: 4,
     marginBottom: 28,
-  },
-  weekCard: {
-    backgroundColor: '#121214',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 20,
-    paddingVertical: 18,
-    paddingHorizontal: 14,
   },
   weekDaysRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    position: 'relative',
   },
   dayCol: {
     alignItems: 'center',
@@ -402,5 +569,21 @@ const styles = StyleSheet.create({
   dayCircleTodayOutline: {
     borderColor: '#FFA01C',
     borderWidth: 1.5,
+  },
+  transferCircleOverlay: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFB020',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#FFA01C',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.7,
+    shadowRadius: 10,
+    elevation: 8,
   },
 });

@@ -17,6 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { useAuthStore } from '../../store/authStore';
 import { apiClient } from '../../api/client';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { playClickSound } from '../../services/soundService';
 
 interface WelcomeScreenProps {
   route?: {
@@ -78,6 +79,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ route, navigation 
 
   const handleEnterGymFlow = async () => {
     if (isNavigating) return;
+    playClickSound();
     setIsNavigating(true);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

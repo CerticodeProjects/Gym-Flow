@@ -10,6 +10,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Image, ChevronRight, X } from '../icons';
+import { playClickSound } from '../../services/soundService';
 
 interface BarcodeChoiceModalProps {
   visible: boolean;
@@ -25,6 +26,7 @@ export const BarcodeChoiceModal: React.FC<BarcodeChoiceModalProps> = ({
   onSelectUpload,
 }) => {
   const triggerHaptic = () => {
+    playClickSound();
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}

@@ -435,7 +435,7 @@ export const ProgressScreen: React.FC = () => {
       }
     } catch (err) {
       console.error('[ProgressScreen] loadData error:', err);
-      setError('Unable to load progress. Showing cached records.');
+      setError('Showing your saved progress while offline.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -555,6 +555,7 @@ export const ProgressScreen: React.FC = () => {
         {/* Header: Back Button & Title on the Same Row */}
         <View style={styles.headerRow}>
           <BackButton
+            color="#FFFFFF"
             onPress={handleGoBack}
             accessibilityLabel="Go back"
           />

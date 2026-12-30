@@ -7,14 +7,20 @@ const srcDir = path.join(rootDir, 'node_modules', '@bryllim', 'workout-guide', '
 const targetAssetsDir = path.join(rootDir, 'assets', 'workouts');
 const targetMapFile = path.join(rootDir, 'src', 'assets', 'workoutAssetMap.ts');
 
-if (fs.existsSync(srcDir)) {
-  if (!fs.existsSync(targetAssetsDir)) {
-    fs.mkdirSync(targetAssetsDir, { recursive: true });
-  }
+const hasLocalWorkouts =
+  fs.existsSync(targetAssetsDir) &&
+  fs.readdirSync(targetAssetsDir).some((f) =>
+    fs.statSync(path.join(targetAssetsDir, f)).isDirectory()
+  );
+
+if (hasLocalWorkouts) {
+  console.log('Local optimized assets/workouts already present; skipping raw package copy.');
+} else if (fs.existsSync(srcDir)) {
+  fs.mkdirSync(targetAssetsDir, { recursive: true });
   console.log('Copying @bryllim/workout-guide assets to local assets/workouts...');
   fs.cpSync(srcDir, targetAssetsDir, { recursive: true });
   console.log('Workout assets copied successfully.');
-} else if (!fs.existsSync(targetAssetsDir)) {
+} else {
   console.error('Error: Source @bryllim/workout-guide assets not found and local assets/workouts does not exist.');
   process.exit(1);
 }

@@ -12,10 +12,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { Sparkles } from '../components/icons';
+import { Dumbbell } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import { colors } from '../theme';
 import { useCustomWorkoutsStore, CustomRoutineWorkout } from '../store/customWorkoutsStore';
+import { playClickSound, playWorkoutSuccessSound } from '../services/soundService';
 import {
   FrequencyOption,
   DifficultyOption,
@@ -116,6 +117,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
           const split = synthesizeAiRoutine(selectedFrequency, selectedDifficulty);
           setGeneratedSplit(split);
           setActiveDayIndex(0);
+          playWorkoutSuccessSound();
           try {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           } catch {}
@@ -252,6 +254,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.primaryButton}
               onPress={() => {
+                playClickSound();
                 try {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 } catch {}
@@ -317,6 +320,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.primaryButton}
               onPress={() => {
+                playClickSound();
                 try {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
                 } catch {}
@@ -327,8 +331,8 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
               accessibilityLabel="Generate AI Workout"
             >
               <View style={styles.btnRow}>
-                <Sparkles size={18} color="#000000" style={{ marginRight: 8 }} />
-                <Text style={styles.primaryButtonText}>Generate AI Workout</Text>
+                <Dumbbell size={18} color="#000000" style={{ marginRight: 8 }} />
+                <Text style={styles.primaryButtonText}>Generate Personalized Workout</Text>
               </View>
             </TouchableOpacity>
           </View>

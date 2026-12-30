@@ -1,28 +1,23 @@
 /**
  * Scanner Viewfinder Overlay Component
- * Renders the targeting frame, alignment corners, grid lines,
- * laser scanning sweep animation, and top toolbar.
+ * Clean full-frame corner framing brackets below the header and above the bottom nav bar.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Animated,
-  Dimensions,
-  Easing,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Zap, ZapOff } from '../../../components/icons';
 import { BackButton } from '../../../components/BackButton';
 import { colors, typography, borderRadius } from '../../../theme';
+import { playClickSound } from '../../../services/soundService';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const VIEWFINDER_WIDTH = Math.min(SCREEN_WIDTH - 64, 300);
-const VIEWFINDER_HEIGHT = 200;
-const CORNER_SIZE = 24;
-const CORNER_THICKNESS = 3;
+const CORNER_SIZE = 32;
+const CORNER_THICKNESS = 3.5;
 
 export interface ScannerOverlayProps {
   torchOn: boolean;
@@ -37,36 +32,14 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
   onClose,
   title = 'Barcode Scanner',
 }) => {
-  // Laser vertical sweep animation value: 0 -> VIEWFINDER_HEIGHT
-  const laserAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const sweepAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(laserAnim, {
-          toValue: VIEWFINDER_HEIGHT - 6,
-          duration: 1800,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(laserAnim, {
-          toValue: 0,
-          duration: 1800,
-          easing: Easing.inOut(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    sweepAnimation.start();
-    return () => sweepAnimation.stop();
-  }, [laserAnim]);
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={styles.container} pointerEvents="box-none">
       {/* Top Controls Toolbar */}
       <View style={styles.topBar}>
         <BackButton
+          color="#FFFFFF"
           onPress={onClose}
           accessibilityLabel="Back"
         />
@@ -77,7 +50,10 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
 
         <TouchableOpacity
           style={[styles.circleButton, torchOn && styles.circleButtonActive]}
-          onPress={onToggleTorch}
+          onPress={() => {
+            playClickSound();
+            onToggleTorch();
+          }}
           accessibilityLabel={torchOn ? 'Turn flashlight off' : 'Turn flashlight on'}
           accessibilityRole="button"
         >
@@ -89,36 +65,20 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Viewfinder Target Window */}
-      <View style={styles.centerArea} pointerEvents="none">
+      {/* Spacious 4-Corner Viewfinder spanning from below the header to above bottom nav */}
+      <View
+        style={[
+          styles.frameArea,
+          { paddingBottom: Math.max(insets.bottom, 20) + 28 },
+        ]}
+        pointerEvents="none"
+      >
         <View style={styles.viewfinder}>
-          {/* 4 Framing Corner Brackets */}
           <View style={[styles.corner, styles.cornerTL]} />
           <View style={[styles.corner, styles.cornerTR]} />
           <View style={[styles.corner, styles.cornerBL]} />
           <View style={[styles.corner, styles.cornerBR]} />
-
-          {/* Alignment Crosshair / Grid Overlay */}
-          <View style={styles.gridHorizontal} />
-          <View style={styles.gridVertical} />
-
-          {/* Animated Laser Scan Line */}
-          <Animated.View
-            style={[
-              styles.laserLine,
-              {
-                transform: [{ translateY: laserAnim }],
-              },
-            ]}
-          >
-            <View style={styles.laserGlow} />
-          </Animated.View>
         </View>
-      </View>
-
-      {/* Bottom Attribution */}
-      <View style={styles.bottomBar} pointerEvents="none">
-        <Text style={styles.databaseFooter}>Powered by Open Food Facts (Free & Open Source)</Text>
       </View>
     </View>
   );
@@ -135,8 +95,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
   titleContainer: {
     alignItems: 'center',
@@ -149,12 +109,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   circleButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(18, 18, 20, 0.75)',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(18, 18, 20, 0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -162,23 +122,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 214, 0, 0.2)',
     borderColor: colors.yellow,
   },
-  centerArea: {
-    alignItems: 'center',
-    justifyContent: 'center',
+  frameArea: {
+    flex: 1,
+    paddingHorizontal: 22,
+    paddingTop: 10,
   },
   viewfinder: {
-    width: VIEWFINDER_WIDTH,
-    height: VIEWFINDER_HEIGHT,
+    flex: 1,
+    width: '100%',
     position: 'relative',
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    borderRadius: borderRadius.md,
-    overflow: 'hidden',
   },
   corner: {
     position: 'absolute',
     width: CORNER_SIZE,
     height: CORNER_SIZE,
-    borderColor: colors.primary,
+    borderColor: '#FFFFFF',
     borderWidth: CORNER_THICKNESS,
   },
   cornerTL: {
@@ -186,68 +144,27 @@ const styles = StyleSheet.create({
     left: 0,
     borderRightWidth: 0,
     borderBottomWidth: 0,
-    borderTopLeftRadius: borderRadius.sm,
+    borderTopLeftRadius: borderRadius.md,
   },
   cornerTR: {
     top: 0,
     right: 0,
     borderLeftWidth: 0,
     borderBottomWidth: 0,
-    borderTopRightRadius: borderRadius.sm,
+    borderTopRightRadius: borderRadius.md,
   },
   cornerBL: {
     bottom: 0,
     left: 0,
     borderRightWidth: 0,
     borderTopWidth: 0,
-    borderBottomLeftRadius: borderRadius.sm,
+    borderBottomLeftRadius: borderRadius.md,
   },
   cornerBR: {
     bottom: 0,
     right: 0,
     borderLeftWidth: 0,
     borderTopWidth: 0,
-    borderBottomRightRadius: borderRadius.sm,
-  },
-  gridHorizontal: {
-    position: 'absolute',
-    top: VIEWFINDER_HEIGHT / 2,
-    left: 16,
-    right: 16,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  gridVertical: {
-    position: 'absolute',
-    left: VIEWFINDER_WIDTH / 2,
-    top: 16,
-    bottom: 16,
-    width: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  laserLine: {
-    position: 'absolute',
-    left: 6,
-    right: 6,
-    height: 2,
-    backgroundColor: colors.cyan,
-  },
-  laserGlow: {
-    position: 'absolute',
-    top: -2,
-    left: 0,
-    right: 0,
-    height: 6,
-    backgroundColor: colors.cyan,
-    opacity: 0.45,
-  },
-  bottomBar: {
-    paddingBottom: 28,
-    alignItems: 'center',
-  },
-  databaseFooter: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-    letterSpacing: 0.2,
+    borderBottomRightRadius: borderRadius.md,
   },
 });

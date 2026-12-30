@@ -1,0 +1,26 @@
+# Exclude local build outputs, caches, and non-runtime files from EAS build uploads
+node_modules/
+.expo/
+.git/
+
+# Local Android Gradle / CMake build artifacts (rebuilt fresh on EAS Cloud)
+android/build/
+android/app/build/
+android/.gradle/
+android/.kotlin/
+android/app/.cxx/
+android/local.properties
+
+# Tests & QA tooling not required inside production/preview APKs
+tests/
+e2e/
+coverage/
+*.test.ts
+*.test.tsx
+
+# Local binaries & logs
+*.apk
+*.aab
+*.ipa
+*.log
+*.hprof

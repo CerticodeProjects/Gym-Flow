@@ -17,6 +17,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Mail, ChevronLeft, CheckCircle, HelpCircle } from '../../components/icons';
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { apiClient } from '../../api/client';
+import { toFriendlyError } from '../../utils/friendlyError';
+import { playClickSound } from '../../services/soundService';
 
 const forgotSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -43,6 +45,7 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
   });
 
   const onSubmit = async (data: ForgotFormData) => {
+    playClickSound();
     setErrorMessage(null);
     setIsSubmitting(true);
 
@@ -52,11 +55,12 @@ export const ForgotPasswordScreen: React.FC<ForgotPasswordScreenProps> = ({ navi
       });
       setIsSuccess(true);
     } catch (err: any) {
-      if (err?.response?.data?.message) {
-        setErrorMessage(err.response.data.message);
-      } else {
-        setErrorMessage('Failed to send reset link. Please check your email and try again.');
-      }
+      setErrorMessage(
+        toFriendlyError(
+          err?.response?.data?.message || err,
+          'We couldn’t send the reset link right now. Please check your email and try again.'
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }

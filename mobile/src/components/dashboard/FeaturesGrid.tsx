@@ -10,6 +10,7 @@ import {
   Bot,
 } from '../icons';
 import { colors, typography, spacing } from '../../theme';
+import { playClickSound } from '../../services/soundService';
 
 interface FeaturesGridProps {
   isProfileComplete: boolean;
@@ -35,6 +36,7 @@ export const FeaturesGrid: React.FC<FeaturesGridProps> = ({
   onProfileRequired,
 }) => {
   const triggerHaptic = () => {
+    playClickSound();
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}

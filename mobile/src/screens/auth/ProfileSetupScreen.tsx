@@ -35,6 +35,7 @@ import { useAuthStore } from '../../store/authStore';
 import { getSyncRepository } from '../../sync/SyncRepository';
 import { getDatabase } from '../../db/connection';
 import { calculateDailyCalorieTarget } from '../../utils/nutritionCalculator';
+import { playClickSound } from '../../services/soundService';
 
 interface ProfileSetupScreenProps {
   navigation: any;
@@ -179,7 +180,11 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
       }}
     >
       <TouchableOpacity
-        style={[styles.optionCard, isSelected && styles.optionCardSelected]}
+        style={[
+          styles.optionCard,
+          tag ? styles.optionCardWithFloatingTag : null,
+          isSelected && styles.optionCardSelected,
+        ]}
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
@@ -187,21 +192,21 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         accessibilityRole="button"
         accessibilityLabel={title}
       >
+        {tag ? (
+          <View style={[styles.floatingTagBadge, isSelected && styles.floatingTagBadgeSelected]}>
+            <Text style={[styles.floatingTagBadgeText, isSelected && styles.floatingTagBadgeTextSelected]}>
+              {tag.toUpperCase()}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.optionIconBox}>
-          <IconComponent size={22} color="rgba(255, 255, 255, 0.6)" strokeWidth={2} />
+          <IconComponent size={22} color="rgba(255, 255, 255, 0.72)" strokeWidth={2} />
         </View>
         <View style={styles.optionContent}>
           <View style={styles.optionHeaderRow}>
             <Text style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
               {title}
             </Text>
-            {tag ? (
-              <View style={[styles.tagBadge, isSelected && styles.tagBadgeSelected]}>
-                <Text style={[styles.tagBadgeText, isSelected && styles.tagBadgeTextSelected]}>
-                  {tag}
-                </Text>
-              </View>
-            ) : null}
           </View>
           <Text style={styles.optionSubtitle}>{subtitle}</Text>
         </View>
@@ -220,12 +225,12 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
 export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigation, route }) => {
   const { user, updateUser } = useAuthStore();
   const repo = getSyncRepository();
-  const isIdentityLocked = Boolean(
-    route?.params?.fromSettings && (user?.gender || user?.birthdate || user?.is_profile_completed)
-  );
+  const isFromSettings = Boolean(route?.params?.fromSettings);
+  const minStep = isFromSettings ? 3 : 1;
 
   // Step indicator: 1 = Gender, 2 = Birthdate, 3 = Weight, 4 = Height, 5 = Goal, 6 = Calorie Adjustment
-  const [currentStep, setCurrentStep] = useState<number>(1);
+  // When recalibrating from Settings, skip Gender (1) and Birthdate (2) and start directly on Weight (3)
+  const [currentStep, setCurrentStep] = useState<number>(minStep);
   const [isSaving, setIsSaving] = useState(false);
 
   // Step 5: Primary Goal (bulk, cut, maintain)
@@ -241,18 +246,20 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
 
   // Total steps: Maintain skips Step 6 (5 steps), while Bulk & Cut include Step 6 (6 steps)
   const totalSteps = goal === 'maintain' ? 5 : 6;
+  const visibleStepCount = totalSteps - minStep + 1;
+  const visibleStepIndex = currentStep - minStep + 1;
 
   // Continuous slim progress bar animation (ease-in-out curve)
-  const progressAnim = useRef(new Animated.Value(1 / totalSteps)).current;
+  const progressAnim = useRef(new Animated.Value(visibleStepIndex / visibleStepCount)).current;
 
   useEffect(() => {
     Animated.timing(progressAnim, {
-      toValue: currentStep / totalSteps,
+      toValue: visibleStepIndex / visibleStepCount,
       duration: 320,
       easing: Easing.inOut(Easing.ease),
       useNativeDriver: false,
     }).start();
-  }, [currentStep, totalSteps]);
+  }, [visibleStepIndex, visibleStepCount, progressAnim]);
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
@@ -495,11 +502,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
     return { heightTicks: ticks, heightLabels: labels };
   }, [dialHeight, heightUnit]);
 
-  // Drum wheel scroll references
-  const monthScrollRef = useRef<ScrollView>(null);
-  const dayScrollRef = useRef<ScrollView>(null);
-  const yearScrollRef = useRef<ScrollView>(null);
-
   const YEARS = useMemo(() => {
     const list: number[] = [];
     for (let y = MIN_YEAR; y <= MAX_YEAR; y++) {
@@ -517,26 +519,11 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
   useEffect(() => {
     if (birthDay > daysCount) {
       setBirthDay(daysCount);
-      dayScrollRef.current?.scrollTo({ y: (daysCount - 1) * ITEM_HEIGHT, animated: true });
     }
   }, [daysCount, birthDay]);
 
-  // Scroll to selected positions when entering Step 2
-  useEffect(() => {
-    if (currentStep === 2) {
-      const timer = setTimeout(() => {
-        monthScrollRef.current?.scrollTo({ y: (birthMonth - 1) * ITEM_HEIGHT, animated: false });
-        dayScrollRef.current?.scrollTo({ y: (birthDay - 1) * ITEM_HEIGHT, animated: false });
-        const yIndex = YEARS.indexOf(birthYear);
-        if (yIndex >= 0) {
-          yearScrollRef.current?.scrollTo({ y: yIndex * ITEM_HEIGHT, animated: false });
-        }
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-  }, [currentStep, YEARS]);
-
   const triggerHaptic = () => {
+    playClickSound();
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}
@@ -561,7 +548,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
 
   const handleBack = () => {
     triggerHaptic();
-    if (currentStep > 1) {
+    if (currentStep > minStep) {
       setCurrentStep((prev) => prev - 1);
     } else {
       if (navigation.canGoBack()) {
@@ -569,57 +556,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       } else {
         navigation.navigate('MainTabs', { screen: 'DashboardTab' });
       }
-    }
-  };
-
-  const handleDrumWheelScroll = (
-    e: NativeSyntheticEvent<NativeScrollEvent>,
-    type: 'month' | 'day' | 'year'
-  ) => {
-    const offsetY = e.nativeEvent.contentOffset.y;
-    const index = Math.max(0, Math.round(offsetY / ITEM_HEIGHT));
-
-    if (type === 'month') {
-      const mIdx = Math.min(MONTHS.length - 1, index);
-      if (mIdx + 1 !== birthMonth) {
-        setBirthMonth(mIdx + 1);
-        try {
-          Haptics.selectionAsync();
-        } catch {}
-      }
-    } else if (type === 'day') {
-      const dIdx = Math.min(daysCount - 1, index);
-      if (dIdx + 1 !== birthDay) {
-        setBirthDay(dIdx + 1);
-        try {
-          Haptics.selectionAsync();
-        } catch {}
-      }
-    } else if (type === 'year') {
-      const yIdx = Math.min(YEARS.length - 1, index);
-      if (YEARS[yIdx] && YEARS[yIdx] !== birthYear) {
-        setBirthYear(YEARS[yIdx]!);
-        try {
-          Haptics.selectionAsync();
-        } catch {}
-      }
-    }
-  };
-
-  const handleSelectDirect = (index: number, type: 'month' | 'day' | 'year') => {
-    try {
-      Haptics.selectionAsync();
-    } catch {}
-
-    if (type === 'month') {
-      setBirthMonth(index + 1);
-      monthScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: true });
-    } else if (type === 'day') {
-      setBirthDay(index + 1);
-      dayScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: true });
-    } else if (type === 'year') {
-      setBirthYear(YEARS[index]!);
-      yearScrollRef.current?.scrollTo({ y: index * ITEM_HEIGHT, animated: true });
     }
   };
 
@@ -746,23 +682,11 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
             <View style={styles.stepSection}>
               <StepTitleGroup
                 title="What is your gender?"
-                subtitle={
-                  isIdentityLocked
-                    ? 'Gender is locked after initial calibration. Tap Continue to adjust your weight, height, or goal.'
-                    : 'We use this to calculate your basal metabolic rate and body composition targets.'
-                }
+                subtitle="We use this to calculate your basal metabolic rate and body composition targets."
                 stepKey={currentStep}
               />
 
-              {isIdentityLocked && (
-                <View style={styles.lockedBanner}>
-                  <Text style={styles.lockedBannerText}>
-                    Locked — Gender cannot be changed during recalibration
-                  </Text>
-                </View>
-              )}
-
-              <View style={[styles.optionsList, isIdentityLocked && { opacity: 0.72 }]}>
+              <View style={styles.optionsList}>
                 {[
                   {
                     id: 'male' as const,
@@ -792,7 +716,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                     subtitle={opt.subtitle}
                     icon={opt.icon}
                     onPress={() => {
-                      if (isIdentityLocked) return;
                       triggerHaptic();
                       setGender(opt.id);
                     }}
@@ -802,183 +725,69 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
             </View>
           )}
 
-        {/* STEP 2: BIRTHDATE - APPLE 3-COLUMN SCROLL WHEEL */}
+        {/* STEP 2: BIRTHDATE - SMOOTH 3-COLUMN OPTION WHEELS */}
         {currentStep === 2 && (
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="When were you born?"
-              subtitle={
-                isIdentityLocked
-                  ? 'Birthdate is locked after initial calibration. Tap Continue to update your weight or height.'
-                  : 'Your age helps calibrate your basal metabolism and daily calorie expenditure.'
-              }
+              subtitle="Your age helps calibrate your basal metabolism and daily calorie expenditure."
               stepKey={currentStep}
             />
 
-            {isIdentityLocked && (
-              <View style={styles.lockedBanner}>
-                <Text style={styles.lockedBannerText}>
-                  Locked — Birthdate cannot be changed during recalibration
-                </Text>
-              </View>
-            )}
-
-            {/* Apple 3-Column Drum Wheel Container */}
-            <View
-              style={[
-                styles.drumWheelContainer,
-                { height: CONTAINER_HEIGHT },
-                isIdentityLocked && { opacity: 0.65 },
-              ]}
-              pointerEvents={isIdentityLocked ? 'none' : 'auto'}
-            >
-              {/* Center Active Row Selection Highlight Bar */}
+            {/* Smooth 3-Column PanResponder Drum Wheels */}
+            <View style={[styles.drumWheelContainer, { height: 260 }]}>
+              {/* Unified Center Active Row Selection Highlight Bar */}
               <View
                 style={[
                   styles.drumWheelHighlightBar,
-                  { top: PADDING_VERTICAL, height: ITEM_HEIGHT },
+                  { top: 105, height: 50 },
                 ]}
                 pointerEvents="none"
               />
 
-              {/* Column 1: Month */}
-              <ScrollView
-                ref={monthScrollRef}
-                style={styles.wheelColumnMonth}
-                contentContainerStyle={{ paddingVertical: PADDING_VERTICAL }}
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                snapToAlignment="center"
-                decelerationRate="fast"
-                overScrollMode="never"
-                bounces={false}
-                nestedScrollEnabled={true}
-                scrollEnabled={!isIdentityLocked}
-                onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'month')}
-                onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'month')}
-              >
-                {MONTHS.map((m, idx) => {
-                  const dist = Math.abs(idx - (birthMonth - 1));
-                  const isSelected = dist === 0;
-                  const isLongMonth = m.length >= 8; // September, November, December, February
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'month')}
-                      activeOpacity={0.7}
-                      disabled={isIdentityLocked}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.wheelItemText,
-                          styles.wheelItemTextMonth,
-                          isLongMonth && styles.wheelItemTextMonthLong,
-                          isSelected && styles.wheelItemTextSelected,
-                          isSelected && isLongMonth && styles.wheelItemTextSelectedLongMonth,
-                          dist === 1 && styles.wheelItemTextDist1,
-                          dist === 2 && styles.wheelItemTextDist2,
-                          dist >= 3 && styles.wheelItemTextDist3,
-                        ]}
-                      >
-                        {m}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <View style={styles.wheelColumnMonth}>
+                <OptionWheel
+                  items={MONTHS}
+                  selectedIndex={Math.max(0, Math.min(MONTHS.length - 1, birthMonth - 1))}
+                  onChange={(idx) => setBirthMonth(idx + 1)}
+                  fontSize={19}
+                  rowHeight={48}
+                  curve={0.5}
+                  tilt={6.5}
+                  containerHeight={260}
+                  showHighlightFrame={false}
+                />
+              </View>
 
-              {/* Column 2: Day */}
-              <ScrollView
-                ref={dayScrollRef}
-                style={styles.wheelColumnDay}
-                contentContainerStyle={{ paddingVertical: PADDING_VERTICAL }}
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                snapToAlignment="center"
-                decelerationRate="fast"
-                overScrollMode="never"
-                bounces={false}
-                nestedScrollEnabled={true}
-                scrollEnabled={!isIdentityLocked}
-                onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'day')}
-                onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'day')}
-              >
-                {DAYS.map((d, idx) => {
-                  const dist = Math.abs(idx - (birthDay - 1));
-                  const isSelected = dist === 0;
-                  return (
-                    <TouchableOpacity
-                      key={d}
-                      style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'day')}
-                      activeOpacity={0.7}
-                      disabled={isIdentityLocked}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.wheelItemText,
-                          styles.wheelItemTextDay,
-                          isSelected && styles.wheelItemTextSelected,
-                          dist === 1 && styles.wheelItemTextDist1,
-                          dist === 2 && styles.wheelItemTextDist2,
-                          dist >= 3 && styles.wheelItemTextDist3,
-                        ]}
-                      >
-                        {d}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <View style={styles.wheelColumnDay}>
+                <OptionWheel
+                  items={DAYS}
+                  selectedIndex={Math.max(0, Math.min(DAYS.length - 1, birthDay - 1))}
+                  onChange={(idx) => setBirthDay(idx + 1)}
+                  fontSize={21}
+                  rowHeight={48}
+                  curve={0.4}
+                  tilt={6.5}
+                  containerHeight={260}
+                  showHighlightFrame={false}
+                />
+              </View>
 
-              {/* Column 3: Year */}
-              <ScrollView
-                ref={yearScrollRef}
-                style={styles.wheelColumnYear}
-                contentContainerStyle={{ paddingVertical: PADDING_VERTICAL }}
-                showsVerticalScrollIndicator={false}
-                snapToInterval={ITEM_HEIGHT}
-                snapToAlignment="center"
-                decelerationRate="fast"
-                overScrollMode="never"
-                bounces={false}
-                nestedScrollEnabled={true}
-                scrollEnabled={!isIdentityLocked}
-                onMomentumScrollEnd={(e) => handleDrumWheelScroll(e, 'year')}
-                onScrollEndDrag={(e) => handleDrumWheelScroll(e, 'year')}
-              >
-                {YEARS.map((y, idx) => {
-                  const selectedYearIdx = YEARS.indexOf(birthYear);
-                  const dist = Math.abs(idx - selectedYearIdx);
-                  const isSelected = dist === 0;
-                  return (
-                    <TouchableOpacity
-                      key={y}
-                      style={[styles.wheelItem, { height: ITEM_HEIGHT }]}
-                      onPress={() => !isIdentityLocked && handleSelectDirect(idx, 'year')}
-                      activeOpacity={0.7}
-                      disabled={isIdentityLocked}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.wheelItemText,
-                          styles.wheelItemTextYear,
-                          isSelected && styles.wheelItemTextSelected,
-                          dist === 1 && styles.wheelItemTextDist1,
-                          dist === 2 && styles.wheelItemTextDist2,
-                          dist >= 3 && styles.wheelItemTextDist3,
-                        ]}
-                      >
-                        {y}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              <View style={styles.wheelColumnYear}>
+                <OptionWheel
+                  items={YEARS}
+                  selectedIndex={Math.max(0, YEARS.indexOf(birthYear))}
+                  onChange={(idx) => {
+                    if (YEARS[idx]) setBirthYear(YEARS[idx]!);
+                  }}
+                  fontSize={21}
+                  rowHeight={48}
+                  curve={0.4}
+                  tilt={6.5}
+                  containerHeight={260}
+                  showHighlightFrame={false}
+                />
+              </View>
 
               {/* Gradient fade masks at top and bottom */}
               <LinearGradient
@@ -1769,5 +1578,35 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.72)',
     textAlign: 'center',
+  },
+  optionCardWithFloatingTag: {
+    marginTop: 8,
+    overflow: 'visible',
+  },
+  floatingTagBadge: {
+    position: 'absolute',
+    top: -11,
+    right: 14,
+    zIndex: 5,
+    backgroundColor: '#2C2C32',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  floatingTagBadgeSelected: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  floatingTagBadgeText: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#E4E4E7',
+    letterSpacing: 0.6,
+  },
+  floatingTagBadgeTextSelected: {
+    color: '#000000',
   },
 });

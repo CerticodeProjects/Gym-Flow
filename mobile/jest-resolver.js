@@ -1,11 +1,8 @@
 /**
- * Composed Jest resolver for React Native + Reanimated 4.
- *
- * Prevents native TurboModule initialization crashes in worklets
- * while avoiding circular recursion when delegating back to Jest's default resolver.
+ * Jest resolver for GymFlow Mobile.
+ * Intercepts Expo winter fetch shim and delegates to @react-native/jest-preset resolver.
  */
 const rnResolver = require('@react-native/jest-preset/jest/resolver');
-const workletsResolver = require('react-native-worklets/jest/resolver');
 const path = require('path');
 
 module.exports = (request, options) => {
@@ -17,9 +14,5 @@ module.exports = (request, options) => {
   }
 
   const jestDefault = options.defaultResolver;
-  return workletsResolver(request, {
-    ...options,
-    defaultResolver: (req, opts) =>
-      rnResolver(req, { ...opts, defaultResolver: jestDefault }),
-  });
+  return rnResolver(request, { ...options, defaultResolver: jestDefault });
 };

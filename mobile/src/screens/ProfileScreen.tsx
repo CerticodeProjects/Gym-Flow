@@ -14,7 +14,7 @@ import {
   Modal,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -42,6 +42,11 @@ import { getSyncRepository } from '../sync/SyncRepository';
 import { GymFlowLogo, GymFlowWordmark } from '../components/GymFlowBrand';
 import { SquishSwitch } from '../components/SquishSwitch';
 import { apiClient } from '../api/client';
+import {
+  enableWorkoutReminders,
+  disableWorkoutReminders,
+} from '../services/notificationsService';
+import { playClickSound } from '../services/soundService';
 import type { Preferences, MemberProfile } from '../types';
 
 function getInitials(name?: string | null): string {
@@ -56,6 +61,7 @@ function getInitials(name?: string | null): string {
 
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const { user, setAuth, token, logout } = useAuthStore();
   const repo = getSyncRepository();
 
@@ -86,14 +92,34 @@ export const ProfileScreen: React.FC = () => {
   }, [user?.id]);
 
   const handleToggleReminders = async (enabled: boolean) => {
-    setRemindersEnabled(enabled);
+    playClickSound();
     try {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}
-    try {
-      await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, String(enabled));
-    } catch {
-      // Fallback
+
+    if (enabled) {
+      setRemindersEnabled(true);
+      const res = await enableWorkoutReminders(18, 0);
+      if (!res.granted) {
+        setRemindersEnabled(false);
+        Alert.alert(
+          'Notifications Off',
+          res.message || 'Please enable notifications in your phone settings to get daily workout reminders.'
+        );
+        try {
+          await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, 'false');
+        } catch {}
+        return;
+      }
+      try {
+        await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, 'true');
+      } catch {}
+    } else {
+      setRemindersEnabled(false);
+      await disableWorkoutReminders();
+      try {
+        await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, 'false');
+      } catch {}
     }
   };
 
@@ -280,6 +306,7 @@ export const ProfileScreen: React.FC = () => {
       {/* Top Header matching Apple iOS Navigation Bar */}
       <View style={styles.header}>
         <BackButton
+          color="#FFFFFF"
           onPress={() => {
             if (navigation.canGoBack()) {
               navigation.goBack();
@@ -618,7 +645,12 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={1}
             onPress={() => setIsHelpOpen(false)}
           />
-          <View style={[styles.modalContent, { maxHeight: '84%' }]}>
+          <View
+            style={[
+              styles.modalContent,
+              { maxHeight: '84%', paddingBottom: Math.max(insets.bottom, 24) + 26 },
+            ]}
+          >
             <View style={styles.modalDragHandle} />
 
             <View style={styles.modalHeader}>
@@ -701,7 +733,7 @@ export const ProfileScreen: React.FC = () => {
               if (!isLoggingOut) setIsLogoutOpen(false);
             }}
           />
-          <View style={styles.modalContent}>
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 24) + 20 }]}>
             <View style={styles.modalDragHandle} />
 
             <View style={styles.modalHeader}>

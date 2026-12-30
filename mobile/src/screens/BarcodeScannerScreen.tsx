@@ -335,41 +335,17 @@ export const BarcodeScannerScreen: React.FC = () => {
 
   // Camera Scanning & Result View (only rendered when mode === 'camera')
   if (isCameraMode) {
-    // Wait until Android/iOS camera permission is granted before mounting CameraView
+    // Let the OS permission dialog ask cleanly without rendering a duplicate in-app permission card
     if (!permission?.granted) {
       return (
         <SafeAreaView style={styles.container}>
-          <View style={styles.uploadContainer}>
-            <View style={styles.uploadHeader}>
-              <BackButton
-                onPress={() => navigation.goBack()}
-                accessibilityLabel="Back"
-              />
-              <Text style={styles.headerTitleText}>Barcode Scanner</Text>
-              <View style={{ width: 40 }} />
-            </View>
-
-            <View style={styles.uploadBody}>
-              <View style={styles.emptyCard}>
-                <View style={styles.emptyIconCircle}>
-                  <Camera color="#4ADE80" size={34} />
-                </View>
-                <Text style={styles.emptyCardTitle}>Camera Access Needed</Text>
-                <Text style={styles.emptyCardSubtitle}>
-                  Allow GymFlow to open your phone camera to scan food barcodes in real time.
-                </Text>
-                <TouchableOpacity
-                  style={styles.chooseFileBtn}
-                  onPress={async () => {
-                    await requestPermission();
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.chooseFileBtnText}>Enable Camera</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <View />
+          <View style={styles.cameraContainer}>
+            <ScannerOverlay
+              torchOn={torch}
+              onToggleTorch={toggleTorch}
+              onClose={() => navigation.goBack()}
+              title="Barcode Scanner"
+            />
           </View>
         </SafeAreaView>
       );
@@ -389,7 +365,7 @@ export const BarcodeScannerScreen: React.FC = () => {
             onBarcodeScanned={phase === 'scanning' ? handleBarcodeScanned : undefined}
           />
 
-          {/* Viewfinder Target & Laser Scanning Animation */}
+          {/* Viewfinder Framing Corners */}
           <ScannerOverlay
             torchOn={torch}
             onToggleTorch={toggleTorch}
@@ -483,13 +459,9 @@ export const BarcodeScannerScreen: React.FC = () => {
               onPress={handleUploadImage}
               activeOpacity={0.8}
             >
-              <Text style={styles.uploadBtnText}>📁 Choose Another Image</Text>
+              <Text style={styles.uploadBtnText}>Choose Another Image</Text>
             </TouchableOpacity>
           </View>
-
-          <Text style={styles.attributionText}>
-            Powered by Open Food Facts (Free & Open Source)
-          </Text>
         </View>
 
         {/* Macro Breakdown Bottom Sheet Overlay */}

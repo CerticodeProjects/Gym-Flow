@@ -53,7 +53,7 @@ const fmt = (ds: number): string =>
 export const ThoughtLine: React.FC<ThoughtLineProps> = ({
   label = 'Thinking...',
   doneLabel = 'Thought for',
-  glyph = 'sparkle',
+  glyph = 'dot',
   steps = [],
   collapsible = true,
   collapseOnSettle = false,

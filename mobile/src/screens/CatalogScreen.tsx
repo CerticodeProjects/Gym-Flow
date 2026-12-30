@@ -143,7 +143,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation, route 
       const merged = mergeWorkouts(workoutsData);
       setMergedList(merged);
     } catch {
-      setError('Unable to load full catalog from server. Displaying offline library.');
+      setError('Showing your saved workout library while offline.');
       const fallback = mergeWorkouts([]);
       setMergedList(fallback);
     } finally {
@@ -168,7 +168,7 @@ export const CatalogScreen: React.FC<CatalogScreenProps> = ({ navigation, route 
           }
         } catch {
           if (active) {
-            setError('Unable to load full catalog from server. Displaying offline library.');
+            setError('Showing your saved workout library while offline.');
             setMergedList(mergeWorkouts([]));
           }
         } finally {

@@ -190,7 +190,7 @@ export const ScheduleScreen: React.FC = () => {
         setProfile(profileData);
       }
     } catch {
-      setError('Unable to sync live schedule with gym servers. Showing cached schedule.');
+      setError('Showing your saved class schedule while offline.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -211,7 +211,7 @@ export const ScheduleScreen: React.FC = () => {
             if (profileData) setProfile(profileData);
           }
         } catch {
-          if (active) setError('Unable to sync live schedule with gym servers. Showing cached schedule.');
+          if (active) setError('Showing your saved class schedule while offline.');
         } finally {
           if (active) setIsLoading(false);
         }

@@ -30,6 +30,7 @@ export interface OptionWheelProps {
   minOpacity?: number;
   containerHeight?: number;
   haptic?: boolean;
+  showHighlightFrame?: boolean;
 }
 
 export const OptionWheel: React.FC<OptionWheelProps> = ({
@@ -48,10 +49,20 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
   minOpacity = 0.05,
   containerHeight = 270,
   haptic = true,
+  showHighlightFrame = true,
 }) => {
   const [renderPos, setRenderPos] = useState<number>(selectedIndex);
   const posRef = useRef<number>(selectedIndex);
   posRef.current = renderPos;
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const rowHeightRef = useRef(rowHeight);
+  rowHeightRef.current = rowHeight;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const hapticRef = useRef(haptic);
+  hapticRef.current = haptic;
 
   const targetRef = useRef<number>(selectedIndex);
   const rafRef = useRef<number | null>(null);
@@ -76,12 +87,13 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
 
   const snapTo = useCallback((targetIndex: number) => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    const clampedTarget = Math.max(0, Math.min(items.length - 1, targetIndex));
+    const curItems = itemsRef.current;
+    const clampedTarget = Math.max(0, Math.min(curItems.length - 1, targetIndex));
     targetRef.current = clampedTarget;
 
     const startPos = posRef.current;
     const startTime = Date.now();
-    const duration = 240;
+    const duration = 220;
 
     const animate = () => {
       const now = Date.now();
@@ -97,7 +109,7 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       const rounded = Math.round(nextPos);
       if (rounded !== lastHapticRef.current) {
         lastHapticRef.current = rounded;
-        if (haptic) {
+        if (hapticRef.current) {
           try {
             Haptics.selectionAsync();
           } catch {}
@@ -110,18 +122,21 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
         posRef.current = clampedTarget;
         setRenderPos(clampedTarget);
         lastHapticRef.current = clampedTarget;
-        onChange(clampedTarget, items[clampedTarget]!);
+        onChangeRef.current(clampedTarget, curItems[clampedTarget]!);
       }
     };
 
     rafRef.current = requestAnimationFrame(animate);
-  }, [items, onChange, haptic]);
+  }, []);
+
+  const snapToRef = useRef(snapTo);
+  snapToRef.current = snapTo;
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dy) > 3;
+        return Math.abs(gestureState.dy) > 2;
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
@@ -131,42 +146,45 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
         lastHapticRef.current = Math.round(posRef.current);
       },
       onPanResponderMove: (_, gestureState) => {
-        const deltaSteps = -gestureState.dy / rowHeight;
+        const curItems = itemsRef.current;
+        const rh = rowHeightRef.current;
+        const deltaSteps = -gestureState.dy / rh;
         let nextPos = dragStartPos.current + deltaSteps;
 
         // Rubberbanding resistance at bounds
         if (nextPos < 0) {
           nextPos = nextPos * 0.35;
-        } else if (nextPos > items.length - 1) {
-          const excess = nextPos - (items.length - 1);
-          nextPos = items.length - 1 + excess * 0.35;
+        } else if (nextPos > curItems.length - 1) {
+          const excess = nextPos - (curItems.length - 1);
+          nextPos = curItems.length - 1 + excess * 0.35;
         }
 
         posRef.current = nextPos;
         setRenderPos(nextPos);
 
         const currentIdx = Math.round(nextPos);
-        const clampedIdx = Math.max(0, Math.min(items.length - 1, currentIdx));
+        const clampedIdx = Math.max(0, Math.min(curItems.length - 1, currentIdx));
         if (clampedIdx !== lastHapticRef.current) {
           lastHapticRef.current = clampedIdx;
-          if (haptic) {
+          if (hapticRef.current) {
             try {
               Haptics.selectionAsync();
             } catch {}
           }
-          onChange(clampedIdx, items[clampedIdx]!);
+          onChangeRef.current(clampedIdx, curItems[clampedIdx]!);
         }
       },
       onPanResponderRelease: (_, gestureState) => {
         isDraggingRef.current = false;
+        const rh = rowHeightRef.current;
         // Velocity momentum
-        const velocitySteps = -gestureState.vy * 160 / rowHeight;
+        const velocitySteps = (-gestureState.vy * 140) / rh;
         const target = Math.round(posRef.current + velocitySteps);
-        snapTo(target);
+        snapToRef.current(target);
       },
       onPanResponderTerminate: () => {
         isDraggingRef.current = false;
-        snapTo(Math.round(posRef.current));
+        snapToRef.current(Math.round(posRef.current));
       },
     })
   ).current;
@@ -191,16 +209,18 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       {...panResponder.panHandlers}
     >
       {/* Center Active Row Selection Highlight Frame */}
-      <View
-        style={[
-          styles.highlightFrame,
-          {
-            top: centerY - rowHeight / 2,
-            height: rowHeight,
-          },
-        ]}
-        pointerEvents="none"
-      />
+      {showHighlightFrame && (
+        <View
+          style={[
+            styles.highlightFrame,
+            {
+              top: centerY - rowHeight / 2,
+              height: rowHeight,
+            },
+          ]}
+          pointerEvents="none"
+        />
+      )}
 
       {/* Render Wheel Items along 3D Arc */}
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">

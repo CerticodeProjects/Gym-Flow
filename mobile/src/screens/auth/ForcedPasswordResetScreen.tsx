@@ -18,6 +18,8 @@ import { Lock, ShieldAlert, CheckCircle } from '../../components/icons';
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
+import { toFriendlyError } from '../../utils/friendlyError';
+import { playClickSound } from '../../services/soundService';
 
 const resetSchema = z
   .object({
@@ -51,6 +53,7 @@ export const ForcedPasswordResetScreen: React.FC = () => {
   });
 
   const onSubmit = async (data: ResetFormData) => {
+    playClickSound();
     setErrorMessage(null);
     setIsSubmitting(true);
 
@@ -64,11 +67,12 @@ export const ForcedPasswordResetScreen: React.FC = () => {
       // Clear the forced reset requirement to transition into authenticated app
       setMustChangePassword(false);
     } catch (err: any) {
-      if (err?.response?.data?.message) {
-        setErrorMessage(err.response.data.message);
-      } else {
-        setErrorMessage('Failed to update password. Please check your current password.');
-      }
+      setErrorMessage(
+        toFriendlyError(
+          err?.response?.data?.message || err,
+          'We couldn’t update your password. Please double-check your current password and try again.'
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }

@@ -15,7 +15,7 @@ const LOGO_SOURCE = require('../../assets/gymflow-logo-new.png');
 const LOGO_ASPECT_RATIO = 1.0;
 
 // Wordmark sources: 2170 x 725 (aspect ratio: ~2.9931)
-const TEXT_WHITE_SOURCE = require('../../assets/gymflow-text.png');
+const TEXT_WHITE_SOURCE = require('../../assets/gymflow-wordmark.png');
 const TEXT_DARK_SOURCE = require('../../assets/gymflow-text-dark.png');
 const TEXT_ASPECT_RATIO = 2170 / 725;
 

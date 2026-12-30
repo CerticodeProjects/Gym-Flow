@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated, Easing } from 'react-native';
-import { ThoughtLine } from '../ThoughtLine';
+import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
+import { Check } from '../icons';
+import { LatticeLoader } from '../LatticeLoader';
 import { DifficultyOption, FrequencyOption } from '../../services/aiWorkoutGenerator';
 
 interface AgenticLoadingStepProps {
@@ -20,30 +21,68 @@ export const AgenticLoadingStep: React.FC<AgenticLoadingStepProps> = ({
     fadeAnim.setValue(0);
     Animated.timing(fadeAnim, {
       toValue: 1,
-      duration: 500,
+      duration: 450,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
   }, [fadeAnim]);
 
+  const steps = [
+    'Analyzing training frequency',
+    `Calibrating ${selectedDifficulty} intensity`,
+    `Designing ${selectedFrequency}-day workout split`,
+    'Selecting exercises & volume',
+    'Finalizing personalized protocol',
+  ];
+
+  const activeLabel =
+    steps[Math.min(agentStepIndex, steps.length - 1)] || 'Finalizing personalized protocol';
+
   return (
     <Animated.View style={[styles.agenticLoadingFull, { opacity: fadeAnim }]}>
       <View style={styles.agenticCenterContent}>
-        <View style={styles.thoughtLineStationaryAnchor}>
-          <ThoughtLine
-            label="Thinking..."
-            doneLabel="Thought for"
-            working={agentStepIndex < 5}
-            currentStepIndex={agentStepIndex}
-            steps={[
-              'Analyzing training frequency',
-              `Calibrating ${selectedDifficulty} intensity`,
-              `Designing ${selectedFrequency}-day workout split`,
-              'Selecting exercises & volume',
-              'Finalizing personalized protocol',
-            ]}
-            collapsible={true}
-          />
+        {/* Same LatticeLoader thinking animation used in AI Coach */}
+        <LatticeLoader
+          label={`${activeLabel}...`}
+          pattern="orbit"
+          color="#FFFFFF"
+          doneColor="#FFFFFF"
+          glowColor="#FFFFFF"
+          shape="round"
+          grid={3}
+          cellSize={6}
+          gap={3}
+          fontSize={14}
+          showTimer={true}
+          status={agentStepIndex < steps.length ? 'working' : 'done'}
+        />
+
+        {/* Minimal progress checklist (no sparkle stars) */}
+        <View style={styles.stepsList}>
+          {steps.slice(0, Math.min(agentStepIndex + 1, steps.length)).map((step, idx) => {
+            const isDone = idx < agentStepIndex;
+            const isActive = idx === agentStepIndex;
+            return (
+              <View key={step} style={styles.stepRow}>
+                <View style={styles.stepIconSlot}>
+                  {isDone ? (
+                    <Check size={13} color="rgba(255, 255, 255, 0.55)" strokeWidth={2.5} />
+                  ) : (
+                    <View style={styles.activeDot} />
+                  )}
+                </View>
+                <Text
+                  style={[
+                    styles.stepText,
+                    isActive && styles.stepTextActive,
+                    isDone && styles.stepTextDone,
+                  ]}
+                >
+                  {step}
+                </Text>
+              </View>
+            );
+          })}
         </View>
       </View>
     </Animated.View>
@@ -60,11 +99,40 @@ const styles = StyleSheet.create({
   },
   agenticCenterContent: {
     width: '100%',
-    alignItems: 'center',
+    maxWidth: 340,
+    alignItems: 'flex-start',
+    gap: 18,
   },
-  thoughtLineStationaryAnchor: {
+  stepsList: {
     width: '100%',
-    maxWidth: 400,
+    paddingLeft: 6,
+    gap: 10,
+  },
+  stepRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  stepIconSlot: {
+    width: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  stepText: {
+    fontSize: 13.5,
+    color: 'rgba(255, 255, 255, 0.55)',
+  },
+  stepTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  stepTextDone: {
+    color: 'rgba(255, 255, 255, 0.45)',
   },
 });

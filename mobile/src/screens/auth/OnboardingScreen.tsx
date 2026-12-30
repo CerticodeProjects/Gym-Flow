@@ -34,7 +34,8 @@ import { FloatingLabelInput } from '../../components/FloatingLabelInput';
 import { useCustomWorkoutsStore, CustomRoutineWorkout, CustomExerciseItem } from '../../store/customWorkoutsStore';
 import { useAuthStore } from '../../store/authStore';
 import { useDevMockStore } from '../../store/devMockStore';
-import { ThoughtLine } from '../../components/ThoughtLine';
+import { AgenticLoadingStep } from '../../components/ai-workout/AgenticLoadingStep';
+import { playClickSound, playWorkoutSuccessSound } from '../../services/soundService';
 
 interface OnboardingScreenProps {
   route?: {
@@ -121,6 +122,7 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
   icon: IconComponent,
   title,
   desc,
+  tag,
   hasError,
   index,
   stepKey,
@@ -174,16 +176,48 @@ const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
       <TouchableOpacity
         style={[
           styles.optionCard,
+          tag ? { marginTop: 8, overflow: 'visible' as const } : null,
           isSelected && styles.optionCardSelected,
           hasError && styles.optionCardError,
         ]}
-        onPress={onPress}
+        onPress={() => {
+          playClickSound();
+          onPress();
+        }}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         activeOpacity={0.9}
         accessibilityRole="button"
         accessibilityLabel={title}
       >
+        {tag ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: -11,
+              right: 14,
+              zIndex: 5,
+              backgroundColor: isSelected ? '#FFFFFF' : '#2C2C32',
+              borderWidth: 1,
+              borderColor: isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.22)',
+              borderRadius: 999,
+              paddingHorizontal: 10,
+              paddingVertical: 3,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: APPLE_FONT_FAMILY,
+                fontSize: 10,
+                fontWeight: '800',
+                color: isSelected ? '#000000' : '#E4E4E7',
+                letterSpacing: 0.6,
+              }}
+            >
+              {tag.toUpperCase()}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.optionIconBox}>
           <IconComponent size={22} color={isSelected ? '#FFFFFF' : 'rgba(255, 255, 255, 0.7)'} strokeWidth={2} />
         </View>
@@ -267,6 +301,7 @@ const DAYS_PER_WEEK_OPTIONS = [
     id: '4',
     title: '4 Days / week',
     desc: 'The sweet spot for building strength and muscle with balanced rest.',
+    tag: 'Popular',
     icon: Activity,
   },
   {
@@ -342,7 +377,8 @@ const GENERATE_WORKOUT_OPTIONS = [
     id: 'yes',
     title: 'Generate me a personalized workout',
     desc: 'Our AI engine will calibrate your exercises, sets, reps, and weekly volume tailored to your body type, goals, and training frequency.',
-    icon: Sparkles,
+    tag: 'Recommended',
+    icon: Dumbbell,
   },
   {
     id: 'no',
@@ -908,6 +944,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
   };
 
   const proceedToHomeScreenWithGeneratedPlan = async () => {
+    playWorkoutSuccessSound();
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
@@ -1119,6 +1156,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
                       icon={item.icon}
                       title={item.title}
                       desc={item.desc}
+                      tag={(item as any).tag}
                       hasError={daysPerWeekError && !daysPerWeek}
                     />
                   ))}
@@ -1206,6 +1244,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
                       icon={item.icon}
                       title={item.title}
                       desc={item.desc}
+                      tag={(item as any).tag}
                       hasError={generateWorkoutPreferenceError && !generateWorkoutPreference}
                     />
                   ))}
@@ -1218,21 +1257,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
             {/* ============================================================ */}
             {currentStep === 8 && (
               <View style={styles.agenticContainer}>
-                {/* Modern ThoughtLine Component */}
-                <ThoughtLine
-                  label="Thinking..."
-                  doneLabel="Thought for"
-                  working={agentStepIndex < 5}
-                  currentStepIndex={agentStepIndex}
-                  steps={[
-                    'Analyzing training frequency',
-                    `Calibrating ${(fitnessLevel || 'intermediate')} intensity`,
-                    `Designing ${daysPerWeek === '2-3' ? '3-4' : daysPerWeek || '3-4'}-day workout split`,
-                    'Selecting exercises & volume',
-                    'Finalizing personalized protocol',
-                  ]}
-                  collapsible={true}
-                  style={{ alignSelf: 'center', marginTop: 30 }}
+                <AgenticLoadingStep
+                  agentStepIndex={agentStepIndex}
+                  selectedDifficulty={(fitnessLevel === 'beginner' || fitnessLevel === 'advanced' ? fitnessLevel : 'intermediate')}
+                  selectedFrequency={(daysPerWeek === '5-6' || daysPerWeek === '5' || daysPerWeek === '6' ? '5-6' : daysPerWeek === '1-2' ? '1-2' : '3-4')}
                 />
               </View>
             )}

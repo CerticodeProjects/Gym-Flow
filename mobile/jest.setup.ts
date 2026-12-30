@@ -18,57 +18,10 @@ afterAll(() => {
   server.close();
 });
 
-// Reanimated official mock
-jest.mock('react-native-reanimated', () =>
-  jest.requireActual('react-native-reanimated/mock'),
-);
-
-// Moti pass-through mock
-jest.mock('moti', () => {
-  const React = jest.requireActual('react');
-  const { View } = jest.requireActual('react-native');
-  const passthrough = React.forwardRef((props: Record<string, unknown>, ref: unknown) =>
-    React.createElement(View, { ...props, ref }),
-  );
-  passthrough.displayName = 'MotiView';
-  return {
-    __esModule: true,
-    default: passthrough,
-    MotiView: passthrough,
-    AnimatePresence: ({ children }: { children: ReactNode }) => children,
-    animate: () => ({ timing: async () => {}, spring: async () => {} }),
-  };
-});
-
 // NetInfo official mock
 jest.mock('@react-native-community/netinfo', () =>
   jest.requireActual('@react-native-community/netinfo/jest/netinfo-mock.js'),
 );
-
-// FlashList mock (bypasses RecyclerView TurboModule requirements under Jest)
-jest.mock('@shopify/flash-list', () => {
-  const React = jest.requireActual('react');
-  const { ScrollView } = jest.requireActual('react-native');
-  const FlashList = React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
-    const { data, renderItem, ...rest } = props as {
-      data?: unknown[];
-      renderItem?: (arg: { item: unknown; index: number }) => React.ReactNode;
-    };
-    return React.createElement(
-      ScrollView,
-      { ...rest, ref },
-      (data ?? []).map((item, index) =>
-        React.createElement(
-          React.Fragment,
-          { key: index },
-          renderItem?.({ item, index }),
-        ),
-      ),
-    );
-  });
-  FlashList.displayName = 'FlashList';
-  return { __esModule: true, default: FlashList, FlashList };
-});
 
 // Gesture Handler mock
 jest.mock('react-native-gesture-handler', () => {
@@ -87,25 +40,6 @@ jest.mock('react-native-gesture-handler', () => {
     Gesture: { Pan: () => gesture },
     GestureDetector: passThrough,
     GestureHandlerRootView: passThrough,
-  };
-});
-
-// Victory Native XL mock (isolates test runner from Skia native binaries)
-jest.mock('victory-native', () => {
-  const React = jest.requireActual('react');
-  const { View } = jest.requireActual('react-native');
-  return {
-    __esModule: true,
-    CartesianChart: (props: any) =>
-      React.createElement(
-        View,
-        { testID: 'cartesian-chart', ...props },
-        props.children ? props.children({ points: {} }) : null,
-      ),
-    Line: () => null,
-    Bar: () => null,
-    Area: () => null,
-    useChartPressState: () => ({ state: {}, isActive: false }),
   };
 });
 
@@ -190,11 +124,6 @@ jest.mock('react-native-svg', () => {
   };
 });
 
-// SF Symbols icon mock
-jest.mock('expo-symbols', () => ({
-  SymbolView: (props: any) => require('react').createElement('SymbolView', props),
-}));
-
 // Expo Constants mock
 jest.mock('expo-constants', () => ({
   __esModule: true,
@@ -249,5 +178,29 @@ jest.mock('expo-web-browser', () => ({
 
 jest.mock('expo-auth-session/providers/google', () => ({
   useAuthRequest: jest.fn().mockReturnValue([null, null, jest.fn()]),
+}));
+
+// Expo Notifications mock
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
+  setNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue('mock-notif-id'),
+  cancelAllScheduledNotificationsAsync: jest.fn().mockResolvedValue(undefined),
+  AndroidImportance: { MAX: 5, HIGH: 4, DEFAULT: 3 },
+  SchedulableTriggerInputTypes: { DAILY: 'daily', TIME_INTERVAL: 'timeInterval' },
+}));
+
+// Expo Audio mock
+jest.mock('expo-audio', () => ({
+  createAudioPlayer: jest.fn(() => ({
+    play: jest.fn(),
+    pause: jest.fn(),
+    seekTo: jest.fn().mockResolvedValue(undefined),
+    remove: jest.fn(),
+    volume: 1,
+  })),
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
 }));
 

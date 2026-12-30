@@ -1,12 +1,6 @@
-import React, { useEffect } from 'react';
-import { View, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, Text, Animated, Easing } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import Animated, {
-  useSharedValue,
-  useAnimatedProps,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
 import { colors, typography } from '../theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -38,20 +32,20 @@ export const PercentRing: React.FC<PercentRingProps> = ({
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.min(100, Math.max(0, percentage));
 
-  const progress = useSharedValue(0);
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    progress.value = withTiming(clamped / 100, {
+    Animated.timing(progress, {
+      toValue: clamped / 100,
       duration: 800,
       easing: Easing.out(Easing.cubic),
-    });
+      useNativeDriver: false,
+    }).start();
   }, [clamped, progress]);
 
-  const animatedProps = useAnimatedProps(() => {
-    const strokeDashoffset = circumference * (1 - progress.value);
-    return {
-      strokeDashoffset,
-    };
+  const strokeDashoffset = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [circumference, 0],
   });
 
   return (
@@ -74,7 +68,7 @@ export const PercentRing: React.FC<PercentRingProps> = ({
           stroke={color}
           strokeWidth={strokeWidth}
           strokeDasharray={`${circumference} ${circumference}`}
-          animatedProps={animatedProps}
+          strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
           fill="none"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}

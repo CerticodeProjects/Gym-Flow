@@ -270,8 +270,8 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
                 )}
               </View>
 
-              {/* Illustration Thumbnail (Static Line-Art Image) */}
-              <View style={styles.exerciseSquircle}>
+              {/* Illustration Thumbnail (Clean Clipped Squircle) */}
+              <View style={[styles.exerciseSquircle, { backgroundColor: 'transparent', borderRadius: 14, overflow: 'hidden' }]}>
                 <WorkoutIllustration
                   slug={exercise.slug}
                   title={exercise.title}
@@ -280,7 +280,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
                   autoPlay={false}
                   interactive={false}
                   backgroundColor="#FFFFFF"
-                  containerStyle={styles.exerciseIllustration}
+                  containerStyle={{ borderRadius: 14, borderWidth: 0 }}
                 />
               </View>
 

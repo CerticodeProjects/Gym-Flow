@@ -3,22 +3,12 @@ import { View, ActivityIndicator, StyleSheet, Image, Platform } from 'react-nati
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 
 import { initMocks } from './src/api/msw';
 import { hydrateApiBaseUrl } from './src/api/client';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { colors } from './src/theme';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      staleTime: 1000 * 60 * 5, // 5 minutes
-    },
-  },
-});
 
 export default function App() {
   const [fontsLoaded] = useFonts({
@@ -92,7 +82,7 @@ export default function App() {
     return (
       <View style={styles.loadingContainer}>
         <Image
-          source={require('./assets/gymflow-logo.png')}
+          source={require('./assets/gymflow-logo-new.png')}
           style={{ width: 80, height: 45, marginBottom: 12 }}
           resizeMode="contain"
         />
@@ -109,10 +99,8 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <StatusBar style="light" />
-          <RootNavigator />
-        </QueryClientProvider>
+        <StatusBar style="light" />
+        <RootNavigator />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -10,6 +10,7 @@ import { NavigationContext } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { ChevronLeft } from './icons';
 import { colors, borderRadius } from '../theme';
+import { playClickSound } from '../services/soundService';
 
 const FallbackNavigationContext = React.createContext<any>(null);
 
@@ -41,6 +42,7 @@ export const BackButton: React.FC<BackButtonProps> = ({
   const navigation = React.useContext(NavigationContext ?? FallbackNavigationContext) as any;
 
   const handlePress = () => {
+    playClickSound();
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}

@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
   RotateCcw,
-  Sparkles,
   Calendar,
   Zap,
   Dumbbell,
@@ -20,6 +20,7 @@ import { BackButton } from '../BackButton';
 import { colors } from '../../theme';
 import { WorkoutIllustration } from '../WorkoutIllustration';
 import { GeneratedSplitData } from '../../services/aiWorkoutGenerator';
+import { playClickSound } from '../../services/soundService';
 
 const APPLE_FONT_FAMILY =
   Platform.OS === 'web'
@@ -47,22 +48,25 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
   onSaveAllDays,
   onExercisePress,
 }) => {
+  const insets = useSafeAreaInsets();
   const activeDay = split.days[activeDayIndex];
 
   return (
     <View style={styles.screenWrapper}>
-      {/* Top iOS Navigation Bar */}
+      {/* Top Navigation Bar */}
       <View style={styles.step4NavBar}>
         <BackButton
-          style={styles.step4NavButton}
           onPress={onBack}
           accessibilityLabel="Back to setup"
         />
 
-        <Text style={styles.step4NavTitle}>AI Generated Split</Text>
+        <Text style={styles.step4NavTitle}>Personalized Split</Text>
 
         <TouchableOpacity
-          onPress={onRegenerate}
+          onPress={() => {
+            playClickSound();
+            onRegenerate();
+          }}
           style={styles.step4NavButton}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -74,16 +78,15 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.resultScrollContent}
+        contentContainerStyle={[
+          styles.resultScrollContent,
+          { paddingBottom: Math.max(insets.bottom, 24) + 96 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Split Overview Card (Apple Fitness Material) */}
+        {/* Split Overview Card — frequency tag aligned LEFT, AI badge removed */}
         <View style={styles.routineHeroCard}>
-          <View style={styles.heroAiBadgeRow}>
-            <View style={styles.heroAiBadge}>
-              <Sparkles size={12} color="#FFFFFF" />
-              <Text style={styles.heroAiBadgeText}>AI GENERATED SPLIT</Text>
-            </View>
+          <View style={styles.heroBadgeRowLeft}>
             <View style={styles.frequencyTag}>
               <Text style={styles.frequencyTagText}>
                 {split.frequency === '7' ? '7' : split.frequency} DAYS/WK
@@ -118,15 +121,22 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
           </View>
         </View>
 
-        {/* Apple Inset Segmented Control for Days */}
-        <View style={styles.segmentedTrack}>
+        {/* Clean Scrollable Day 1 – Day N Pill Selector (zero truncation!) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dayPillsScrollContent}
+          style={styles.dayPillsScroll}
+        >
           {split.days.map((day, idx) => {
             const isActive = activeDayIndex === idx;
+            const shortLabel = `Day ${idx + 1}`;
             return (
               <TouchableOpacity
                 key={idx}
-                style={[styles.segmentTab, isActive && styles.segmentTabActive]}
+                style={[styles.dayPill, isActive && styles.dayPillActive]}
                 onPress={() => {
+                  playClickSound();
                   try {
                     Haptics.selectionAsync();
                   } catch {}
@@ -136,17 +146,17 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
               >
                 <Text
                   style={[
-                    styles.segmentTabText,
-                    isActive && styles.segmentTabTextActive,
+                    styles.dayPillText,
+                    isActive && styles.dayPillTextActive,
                   ]}
                   numberOfLines={1}
                 >
-                  {day.dayLabel}
+                  {shortLabel}
                 </Text>
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Active Day Detail */}
         {activeDay && (
@@ -163,7 +173,10 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
                 <TouchableOpacity
                   key={ex.id || `ex-${index}`}
                   style={styles.exerciseItemCard}
-                  onPress={() => onExercisePress(ex)}
+                  onPress={() => {
+                    playClickSound();
+                    onExercisePress(ex);
+                  }}
                   activeOpacity={0.7}
                   accessibilityRole="button"
                   accessibilityLabel={`${ex.title}, ${ex.category}`}
@@ -173,7 +186,7 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
                     <Text style={styles.exerciseStepText}>{index + 1}</Text>
                   </View>
 
-                  {/* Static Illustration Squircle */}
+                  {/* Clean Clipped Illustration Squircle (no excess white corner tips) */}
                   <View style={styles.exerciseIllustrationWrap}>
                     <WorkoutIllustration
                       slug={ex.slug}
@@ -183,6 +196,7 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
                       autoPlay={false}
                       interactive={false}
                       backgroundColor="#FFFFFF"
+                      containerStyle={styles.exerciseIllustrationInner}
                     />
                   </View>
 
@@ -207,15 +221,21 @@ export const GeneratedSplitView: React.FC<GeneratedSplitViewProps> = ({
             </View>
           </View>
         )}
-
-        <View style={{ height: 90 }} />
       </ScrollView>
 
-      {/* Apple Bottom Dock: Only Save All Days Primary Button */}
-      <View style={styles.appleBottomDock}>
+      {/* Bottom Dock lifted cleanly above phone navigation bar */}
+      <View
+        style={[
+          styles.appleBottomDock,
+          { paddingBottom: Math.max(insets.bottom, 22) + 16 },
+        ]}
+      >
         <TouchableOpacity
           style={styles.applePrimarySaveBtn}
-          onPress={onSaveAllDays}
+          onPress={() => {
+            playClickSound();
+            onSaveAllDays();
+          }}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Save all days to my workouts"
@@ -235,7 +255,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   step4NavBar: {
-    height: 48,
+    height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -245,8 +265,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
   },
   step4NavButton: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#141414',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -260,49 +284,33 @@ const styles = StyleSheet.create({
   resultScrollContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 40,
   },
   routineHeroCard: {
-    backgroundColor: 'rgba(28, 28, 30, 0.8)',
+    backgroundColor: 'rgba(28, 28, 30, 0.85)',
     borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
     padding: 18,
-    marginBottom: 20,
+    marginBottom: 18,
   },
-  heroAiBadgeRow: {
+  heroBadgeRowLeft: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     alignItems: 'center',
     marginBottom: 10,
   },
-  heroAiBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
+  frequencyTag: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
-    gap: 4,
-  },
-  heroAiBadgeText: {
-    fontFamily: APPLE_FONT_FAMILY,
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-  frequencyTag: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
   },
   frequencyTagText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.6)',
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
   },
   routineHeroTitle: {
     fontFamily: APPLE_FONT_FAMILY,
@@ -338,36 +346,35 @@ const styles = StyleSheet.create({
     height: 16,
     backgroundColor: 'rgba(255, 255, 255, 0.1)',
   },
-  segmentedTrack: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderRadius: 12,
-    padding: 3,
+  dayPillsScroll: {
     marginBottom: 18,
-    gap: 4,
+    marginHorizontal: -20,
   },
-  segmentTab: {
-    flex: 1,
-    paddingVertical: 8,
+  dayPillsScrollContent: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  dayPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: '#141416',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 9,
   },
-  segmentTabActive: {
+  dayPillActive: {
     backgroundColor: '#FFFFFF',
-    shadowColor: '#FFFFFF',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
+    borderColor: '#FFFFFF',
   },
-  segmentTabText: {
+  dayPillText: {
     fontFamily: APPLE_FONT_FAMILY,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'rgba(255, 255, 255, 0.6)',
   },
-  segmentTabTextActive: {
+  dayPillTextActive: {
     color: '#000000',
     fontWeight: '700',
   },
@@ -396,7 +403,7 @@ const styles = StyleSheet.create({
   exerciseItemCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(28, 28, 30, 0.7)',
+    backgroundColor: 'rgba(28, 28, 30, 0.78)',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
@@ -420,9 +427,13 @@ const styles = StyleSheet.create({
   exerciseIllustrationWrap: {
     width: 50,
     height: 50,
-    borderRadius: 12,
+    borderRadius: 14,
     overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
+  },
+  exerciseIllustrationInner: {
+    borderRadius: 14,
+    borderWidth: 0,
   },
   exerciseDetails: {
     flex: 1,
@@ -449,8 +460,7 @@ const styles = StyleSheet.create({
     right: 0,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    backgroundColor: 'rgba(10, 10, 10, 0.92)',
+    backgroundColor: 'rgba(10, 10, 10, 0.94)',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },

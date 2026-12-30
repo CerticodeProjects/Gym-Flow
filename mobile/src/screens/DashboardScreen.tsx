@@ -175,7 +175,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
         hasLoadedOnce.current = true;
       }
     } catch {
-      setError('Unable to refresh dashboard data. Showing cached information.');
+      setError('Showing your latest saved stats while offline.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

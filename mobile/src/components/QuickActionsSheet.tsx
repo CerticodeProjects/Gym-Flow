@@ -24,6 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { typography } from '../theme';
 import { useAuthStore } from '../store/authStore';
 import { BarcodeChoiceModal } from './nutrition/BarcodeChoiceModal';
+import { playClickSound } from '../services/soundService';
 
 type QuickActionsSheetProps = {
   visible: boolean;
@@ -79,6 +80,7 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
   }, [visible, fadeAnim, scaleAnim]);
 
   const handleAction = (screen: string, params?: any) => {
+    playClickSound();
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch {
@@ -169,7 +171,10 @@ export const QuickActionsSheet: React.FC<QuickActionsSheetProps> = ({ visible, o
           <View style={styles.bottomCloseWrapper}>
             <TouchableOpacity
               style={styles.closeCircleButton}
-              onPress={onClose}
+              onPress={() => {
+                playClickSound();
+                onClose();
+              }}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Close navigation overlay"

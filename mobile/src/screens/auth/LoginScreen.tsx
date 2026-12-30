@@ -39,7 +39,13 @@ import { getDatabase } from '../../db/connection';
 import { useAuthStore, SECURE_STORE_TOKEN_KEY, SECURE_STORE_USER_ID_KEY } from '../../store/authStore';
 import { useCustomWorkoutsStore } from '../../store/customWorkoutsStore';
 import { GOOGLE_AUTH_CONFIG, isGoogleAuthLiveConfigured } from '../../config/authConfig';
-import { authenticateWithGoogleBackend, fetchGoogleUserProfile } from '../../services/googleAuth';
+import {
+  authenticateWithGoogleBackend,
+  decodeGoogleIdTokenProfile,
+  fetchGoogleUserProfile,
+} from '../../services/googleAuth';
+import { toFriendlyError } from '../../utils/friendlyError';
+import { playClickSound } from '../../services/soundService';
 import {
   checkBiometricCapability,
   authenticateWithBiometrics,
@@ -155,8 +161,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
           const accessToken = authentication?.accessToken || (params as any)?.access_token;
           const idToken = authentication?.idToken || (params as any)?.id_token;
 
-          if (accessToken) {
-            profileInfo = await fetchGoogleUserProfile(accessToken);
+          // Instant zero-latency profile from id_token if present
+          const decodedFromJwt = decodeGoogleIdTokenProfile(idToken);
+          if (decodedFromJwt?.email) {
+            profileInfo = decodedFromJwt;
+          }
+
+          // Enrich from Google userinfo if accessToken is available (bounded 5.5s timeout)
+          if (accessToken && (!profileInfo?.email || !profileInfo?.picture)) {
+            const fetched = await fetchGoogleUserProfile(accessToken);
+            if (fetched?.email) {
+              profileInfo = { ...(profileInfo || {}), ...fetched };
+            }
           }
 
           const result = await authenticateWithGoogleBackend({
@@ -176,7 +192,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
             if (resolvedUser.email) {
               await saveLastKnownUser(resolvedUser.email, resolvedUser.name);
             }
-            await syncOnboardingProfileRef.current();
+            void syncOnboardingProfileRef.current();
 
             // If the user already completed onboarding, log in directly to dashboard
             const hasOnboarded = Boolean(
@@ -194,7 +210,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
               });
             }
           } else if (profileInfo?.email) {
-            // Graceful fallback if backend network is delayed
+            // Seamless local continuation when backend is slow or unreachable
             const fallbackUser = {
               id: 1,
               name: profileInfo?.name || onboardingData?.fullName || 'Google Member',
@@ -211,7 +227,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
               googleToken: 'google-session-' + Date.now(),
             });
           } else {
-            setErrorMessage(result.error || 'Failed to authenticate with Google.');
+            setErrorMessage(
+              toFriendlyError(
+                result.error,
+                'Sign-in took a bit too long. Please check your connection and tap Continue with Google again.'
+              )
+            );
           }
         } catch (err: any) {
           if (profileInfo?.email) {
@@ -230,7 +251,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
               googleToken: 'google-session-' + Date.now(),
             });
           } else {
-            setErrorMessage(err?.message || 'Error occurred during Google sign-in.');
+            setErrorMessage(
+              toFriendlyError(
+                err,
+                'We could not finish signing you in right now. Please try again.'
+              )
+            );
           }
         } finally {
           setIsSubmitting(false);
@@ -387,10 +413,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
   };
 
   const handleGoogleLogin = async () => {
+    playClickSound();
     setErrorMessage(null);
 
-    // On native Android/iOS APKs, Google OAuth requires a dedicated androidClientId/iosClientId;
-    // avoid triggering a Google 400 redirect_uri_mismatch with a web-only Client ID.
     const hasNativeClientId =
       Platform.OS === 'web' ||
       (Platform.OS === 'android' && Boolean(GOOGLE_AUTH_CONFIG.androidClientId)) ||
@@ -409,7 +434,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
           if (__DEV__) {
             setShowGoogleModal(true);
           } else {
-            setErrorMessage('Google Sign-In failed. Please verify your Android OAuth configuration or sign in with email.');
+            setErrorMessage("We couldn't connect to Google right now. Please try again in a moment.");
           }
         }
         return;
@@ -417,7 +442,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
         if (__DEV__) {
           setShowGoogleModal(true);
         } else {
-          setErrorMessage('Google Sign-In is unavailable on this build. Please sign in with email.');
+          setErrorMessage('Google Sign-In is temporarily unavailable. Please try again shortly.');
         }
         return;
       }
@@ -427,7 +452,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     if (__DEV__) {
       setShowGoogleModal(true);
     } else {
-      setErrorMessage('Google Sign-In on Android requires an Android OAuth Client ID. Please sign in with email.');
+      setErrorMessage('Google Sign-In is temporarily unavailable on this device. Please try again later.');
     }
   };
 

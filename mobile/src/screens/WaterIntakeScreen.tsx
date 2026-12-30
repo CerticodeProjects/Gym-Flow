@@ -7,8 +7,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { Droplets, Plus, X, Lock } from '../components/icons';
+import { Droplets, Plus, X, Lock, History } from '../components/icons';
 import { BackButton } from '../components/BackButton';
+import { playClickSound } from '../services/soundService';
 import { colors, typography, borderRadius } from '../theme';
 import { PercentRing } from '../components/PercentRing';
 import { getDatabase } from '../db/connection';
@@ -253,6 +254,7 @@ export const WaterIntakeScreen: React.FC = () => {
         {/* Header: Back Button & Title on the Same Row */}
         <View style={styles.headerRow}>
           <BackButton
+            color="#FFFFFF"
             onPress={handleGoBack}
             accessibilityLabel="Go back"
           />
@@ -296,13 +298,40 @@ export const WaterIntakeScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header: Back Button & Title on the Same Row */}
-      <View style={styles.headerRow}>
-        <BackButton
-          onPress={handleGoBack}
-          accessibilityLabel="Go back"
-        />
-        <Text style={styles.headerTitle}>Water Intake</Text>
+      {/* Header: Back Button, Title & History Button on the Right */}
+      <View style={[styles.headerRow, { justifyContent: 'space-between' }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <BackButton
+            color="#FFFFFF"
+            onPress={handleGoBack}
+            accessibilityLabel="Go back"
+          />
+          <Text style={styles.headerTitle}>Water Intake</Text>
+        </View>
+        <TouchableOpacity
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 12,
+            backgroundColor: '#141414',
+            borderWidth: 1,
+            borderColor: 'rgba(255, 255, 255, 0.12)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onPress={() => {
+            playClickSound();
+            try {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            } catch {}
+            navigation.navigate('WaterHistoryScreen');
+          }}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="View water history"
+        >
+          <History size={19} color="#FFFFFF" />
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>

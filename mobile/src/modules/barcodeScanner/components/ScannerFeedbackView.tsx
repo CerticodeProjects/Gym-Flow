@@ -27,6 +27,8 @@ import {
 import { BackButton } from '../../../components/BackButton';
 import { colors, typography, borderRadius } from '../../../theme';
 import { ScannerPhase, ScannerErrorState } from '../types';
+import { playClickSound } from '../../../services/soundService';
+import { toFriendlyError } from '../../../utils/friendlyError';
 
 export interface ScannerFeedbackViewProps {
   phase: ScannerPhase;
@@ -54,7 +56,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
+          <BackButton onPress={onClose} color="#FFFFFF" accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Barcode Scanner</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -64,26 +66,44 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
             <Camera color={colors.warning} size={42} />
           </View>
 
-          <Text style={styles.title}>Camera Access Required</Text>
+          <Text style={styles.title}>Camera Unavailable</Text>
           <Text style={styles.description}>
-            No camera feed is available in this environment. You can upload an image of a barcode.
+            Camera preview isn’t available right now. You can upload a photo of the barcode instead.
           </Text>
 
           <View style={styles.actionContainer}>
             {onUploadImage && (
-              <TouchableOpacity style={styles.primaryButton} onPress={onUploadImage}>
-                <Text style={styles.primaryButtonText}>📁 Upload Barcode Image</Text>
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={() => {
+                  playClickSound();
+                  onUploadImage();
+                }}
+              >
+                <Text style={styles.primaryButtonText}>Upload Barcode Photo</Text>
               </TouchableOpacity>
             )}
 
             {onRequestPermission && (
-              <TouchableOpacity style={styles.secondaryButton} onPress={onRequestPermission}>
-                <Text style={styles.secondaryButtonText}>Request Camera Access</Text>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => {
+                  playClickSound();
+                  onRequestPermission();
+                }}
+              >
+                <Text style={styles.secondaryButtonText}>Allow Camera Access</Text>
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity style={styles.secondaryButton} onPress={onClose}>
-              <Text style={styles.secondaryButtonText}>Return</Text>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => {
+                playClickSound();
+                onClose();
+              }}
+            >
+              <Text style={styles.secondaryButtonText}>Go Back</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -91,12 +111,12 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     );
   }
 
-  // 2. Loading API Data View
+  // 2. Loading Product View
   if (phase === 'loading') {
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
+          <BackButton onPress={onClose} color="#FFFFFF" accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Scanning Product</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -104,9 +124,9 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
         <View style={styles.content}>
           <View style={styles.loadingCard}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={styles.loadingTitle}>Loading API Data…</Text>
+            <Text style={styles.loadingTitle}>Finding Product Info…</Text>
             <Text style={styles.loadingSubtitle}>
-              Querying Open Food Facts database for barcode:
+              Looking up nutrition details for this barcode:
             </Text>
             {scannedBarcode ? (
               <View style={styles.barcodeChip}>
@@ -125,7 +145,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
     return (
       <SafeAreaView style={styles.safeContainer}>
         <View style={styles.header}>
-          <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
+          <BackButton onPress={onClose} color="#FFFFFF" accessibilityLabel="Go back" />
           <Text style={styles.headerTitle}>Barcode Lookup</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -137,7 +157,7 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
 
           <Text style={styles.title}>Product Not Found</Text>
           <Text style={styles.description}>
-            We could not find matching nutritional data in the Open Food Facts open-source database.
+            We couldn’t find nutrition info for this product. You can scan again or enter the details manually.
           </Text>
 
           {scannedBarcode ? (
@@ -148,13 +168,25 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
           ) : null}
 
           <View style={styles.actionContainer}>
-            <TouchableOpacity style={styles.primaryButton} onPress={onScanAgain}>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={() => {
+                playClickSound();
+                onScanAgain();
+              }}
+            >
               <RotateCcw color={colors.textInverse} size={18} style={{ marginRight: 8 }} />
               <Text style={styles.primaryButtonText}>Scan Again</Text>
             </TouchableOpacity>
 
             {onEnterManually && (
-              <TouchableOpacity style={styles.secondaryButton} onPress={onEnterManually}>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => {
+                  playClickSound();
+                  onEnterManually();
+                }}
+              >
                 <Edit3 color={colors.text} size={18} style={{ marginRight: 8 }} />
                 <Text style={styles.secondaryButtonText}>Enter Macros Manually</Text>
               </TouchableOpacity>
@@ -169,8 +201,8 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
   return (
     <SafeAreaView style={styles.safeContainer}>
       <View style={styles.header}>
-        <BackButton onPress={onClose} style={styles.backButton} accessibilityLabel="Go back" />
-        <Text style={styles.headerTitle}>Network Error</Text>
+        <BackButton onPress={onClose} color="#FFFFFF" accessibilityLabel="Go back" />
+        <Text style={styles.headerTitle}>Connection Issue</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -184,21 +216,35 @@ export const ScannerFeedbackView: React.FC<ScannerFeedbackViewProps> = ({
         </View>
 
         <Text style={styles.title}>
-          {errorState?.type === 'timeout' ? 'Connection Timed Out' : 'Network Error'}
+          {errorState?.type === 'timeout' ? 'Taking Too Long' : 'Couldn’t Look Up Product'}
         </Text>
         <Text style={styles.description}>
-          {errorState?.details ||
-            'Could not reach Open Food Facts. Please verify your internet connection and try again.'}
+          {toFriendlyError(
+            errorState?.details,
+            'We couldn’t look up this product right now. Please check your internet connection and try again.'
+          )}
         </Text>
 
         <View style={styles.actionContainer}>
-          <TouchableOpacity style={styles.primaryButton} onPress={onScanAgain}>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => {
+              playClickSound();
+              onScanAgain();
+            }}
+          >
             <RotateCcw color={colors.textInverse} size={18} style={{ marginRight: 8 }} />
             <Text style={styles.primaryButtonText}>Try Again</Text>
           </TouchableOpacity>
 
           {onEnterManually && (
-            <TouchableOpacity style={styles.secondaryButton} onPress={onEnterManually}>
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => {
+                playClickSound();
+                onEnterManually();
+              }}
+            >
               <Edit3 color={colors.text} size={18} style={{ marginRight: 8 }} />
               <Text style={styles.secondaryButtonText}>Enter Manually</Text>
             </TouchableOpacity>

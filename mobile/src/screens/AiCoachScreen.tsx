@@ -15,6 +15,7 @@ import * as Crypto from 'expo-crypto';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import * as Speech from 'expo-speech';
+import { playClickSound } from '../services/soundService';
 import { TypewriterText } from '../components/TypewriterText';
 import { RainbowGlowWrapper } from '../components/RainbowGlowWrapper';
 import { AudioFrequencyWave } from '../components/AudioFrequencyWave';
@@ -406,17 +407,51 @@ function getSpeechSynthesis(): SpeechSynthesis | null {
   return null;
 }
 
+// Cache highest-quality natural human voice identifier for expo-speech on mobile
+let cachedBestNativeVoice: string | undefined | null = null;
+
+async function resolveNaturalNativeVoice(): Promise<string | undefined> {
+  if (cachedBestNativeVoice !== null) {
+    return cachedBestNativeVoice || undefined;
+  }
+  try {
+    if (Speech && typeof Speech.getAvailableVoicesAsync === 'function') {
+      const voices = await Speech.getAvailableVoicesAsync();
+      const englishVoices = (voices || []).filter((v) =>
+        String(v.language || '').toLowerCase().startsWith('en')
+      );
+
+      // Prefer neural / network / enhanced human-sounding voices over basic robotic TTS
+      const preferred =
+        englishVoices.find((v) => /network|neural|natural|enhanced|premium/i.test(`${v.identifier} ${v.name}`)) ||
+        englishVoices.find((v) => /en-us-x-(tpf|sfg|iom|iol|iob|tpd)/i.test(String(v.identifier || ''))) ||
+        englishVoices.find((v) => /samantha|ava|allison|alex|karen|daniel|aria|jenny|guy/i.test(String(v.name || ''))) ||
+        englishVoices.find((v) => String(v.quality || '').toLowerCase() === 'enhanced') ||
+        englishVoices.find((v) => String(v.language || '').toLowerCase() === 'en-us') ||
+        englishVoices[0];
+
+      cachedBestNativeVoice = preferred?.identifier || '';
+      return preferred?.identifier;
+    }
+  } catch {
+    cachedBestNativeVoice = '';
+  }
+  return undefined;
+}
+
 function speakWithWebSpeech(
   text: string,
   onStart?: () => void,
   onEnd?: () => void
 ) {
-  // Clean formatting and punctuation for natural speech flow
+  // Clean formatting and add natural conversational pauses at bullet/line breaks
   const speechCleaned = text
-    .replace(/•/g, '')
+    .replace(/•\s*/g, '')
     .replace(/\*\*/g, '')
     .replace(/[*_#`~>]/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\n+/g, '. ')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 
   if (!speechCleaned) {
@@ -436,16 +471,18 @@ function speakWithWebSpeech(
 
       const utterance = new SpeechSynthesisUtterance(speechCleaned);
       utterance.lang = 'en-US';
-      utterance.rate = 1.0;
-      utterance.pitch = 1.0;
+      utterance.rate = 0.96;
+      utterance.pitch = 1.02;
       utterance.volume = 1.0;
 
       const voices = synth.getVoices ? synth.getVoices() : [];
       if (voices && voices.length > 0) {
-        const preferred = voices.find(
-          v => (v.lang === 'en-US' || v.lang.startsWith('en')) &&
-               (v.name.includes('Natural') || v.name.includes('Google') || v.name.includes('Samantha') || v.name.includes('Daniel') || v.name.includes('Karen') || v.name.includes('Alex'))
-        ) || voices.find(v => v.lang.startsWith('en'));
+        const preferred =
+          voices.find(
+            (v) =>
+              (v.lang === 'en-US' || v.lang.startsWith('en')) &&
+              /Natural|Online|Neural|Google US English|Aria|Jenny|Ava|Samantha|Daniel/i.test(v.name)
+          ) || voices.find((v) => v.lang.startsWith('en'));
 
         if (preferred) {
           utterance.voice = preferred;
@@ -475,21 +512,30 @@ function speakWithWebSpeech(
     }
   }
 
-  // 2. Native expo-speech (works on native iOS & Android)
+  // 2. Native expo-speech with best available neural/enhanced human voice
   try {
     if (Speech && typeof Speech.speak === 'function') {
-      try { Speech.stop(); } catch {}
-      Speech.speak(speechCleaned, {
-        language: 'en-US',
-        pitch: 1.0,
-        rate: 1.0,
-        onStart: () => onStart?.(),
-        onDone: () => onEnd?.(),
-        onStopped: () => onEnd?.(),
-        onError: (err) => {
-          console.warn('[AiCoach] Speech error:', err);
+      try {
+        Speech.stop();
+      } catch {}
+      void resolveNaturalNativeVoice().then((voiceId) => {
+        try {
+          Speech.speak(speechCleaned, {
+            language: 'en-US',
+            ...(voiceId ? { voice: voiceId } : {}),
+            pitch: 1.02,
+            rate: 0.96,
+            onStart: () => onStart?.(),
+            onDone: () => onEnd?.(),
+            onStopped: () => onEnd?.(),
+            onError: (err) => {
+              console.warn('[AiCoach] Speech error:', err);
+              onEnd?.();
+            },
+          });
+        } catch {
           onEnd?.();
-        },
+        }
       });
       return;
     }
@@ -1472,12 +1518,16 @@ export const AiCoachScreen: React.FC = () => {
       {/* Header */}
       <View style={styles.header}>
         <BackButton
+          color="#FFFFFF"
           onPress={() => navigation.goBack()}
           accessibilityLabel="Go back"
         />
 
         <TouchableOpacity
-          onPress={openSidebar}
+          onPress={() => {
+            playClickSound();
+            openSidebar();
+          }}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.burgerBtn}
         >

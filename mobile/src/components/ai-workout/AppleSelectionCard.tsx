@@ -9,6 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { CheckCircle2 } from '../icons';
+import { playClickSound } from '../../services/soundService';
 
 const APPLE_FONT_FAMILY =
   Platform.OS === 'web'
@@ -79,20 +80,35 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
 
   return (
     <Animated.View
-      style={{
-        opacity: entranceAnim,
-        transform: [{ translateY }, { scale: pressScale }],
-      }}
+      style={[
+        tag ? styles.cardOuterWithTag : null,
+        {
+          opacity: entranceAnim,
+          transform: [{ translateY }, { scale: pressScale }],
+        },
+      ]}
     >
       <TouchableOpacity
         style={[styles.optionCard, isSelected && styles.optionCardSelected]}
-        onPress={onPress}
+        onPress={() => {
+          playClickSound();
+          onPress();
+        }}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         activeOpacity={0.9}
         accessibilityRole="button"
         accessibilityLabel={title}
       >
+        {/* Floating Top-Right Pill Badge */}
+        {tag ? (
+          <View style={[styles.floatingTagBadge, isSelected && styles.floatingTagBadgeSelected]}>
+            <Text style={[styles.floatingTagBadgeText, isSelected && styles.floatingTagBadgeTextSelected]}>
+              {tag.toUpperCase()}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={styles.optionIconBox}>
           <IconComponent size={22} color="#FFFFFF" strokeWidth={2} />
         </View>
@@ -101,13 +117,6 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
             <Text style={[styles.optionTitle, isSelected && styles.optionTitleSelected]}>
               {title}
             </Text>
-            {tag ? (
-              <View style={[styles.tagBadge, isSelected && styles.tagBadgeSelected]}>
-                <Text style={[styles.tagBadgeText, isSelected && styles.tagBadgeTextSelected]}>
-                  {tag}
-                </Text>
-              </View>
-            ) : null}
           </View>
           <Text style={styles.optionSubtitle}>{subtitle}</Text>
         </View>
@@ -124,6 +133,9 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
 };
 
 const styles = StyleSheet.create({
+  cardOuterWithTag: {
+    marginTop: 8,
+  },
   optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -132,16 +144,38 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 16,
     padding: 16,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(20px)',
-          WebkitBackdropFilter: 'blur(20px)',
-        } as any)
-      : {}),
+    position: 'relative',
+    overflow: 'visible',
   },
   optionCardSelected: {
     borderColor: 'rgba(255, 255, 255, 0.45)',
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  floatingTagBadge: {
+    position: 'absolute',
+    top: -11,
+    right: 14,
+    zIndex: 5,
+    backgroundColor: '#2C2C32',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  floatingTagBadgeSelected: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  floatingTagBadgeText: {
+    fontFamily: APPLE_FONT_FAMILY,
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#E4E4E7',
+    letterSpacing: 0.6,
+  },
+  floatingTagBadgeTextSelected: {
+    color: '#000000',
   },
   optionIconBox: {
     width: 24,
@@ -165,25 +199,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
   optionTitleSelected: {
-    color: '#FFFFFF',
-  },
-  tagBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  tagBadgeSelected: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-  },
-  tagBadgeText: {
-    fontFamily: APPLE_FONT_FAMILY,
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.65)',
-    letterSpacing: 0.2,
-  },
-  tagBadgeTextSelected: {
     color: '#FFFFFF',
   },
   optionSubtitle: {

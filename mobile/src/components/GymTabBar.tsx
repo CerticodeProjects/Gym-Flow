@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, typography, borderRadius } from '../theme';
 import { useSyncStore } from '../store/syncStore';
 import { QuickActionsSheet } from './QuickActionsSheet';
+import { playClickSound } from '../services/soundService';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
   ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
@@ -197,6 +198,7 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
           const IconComponent = TAB_ICONS[route.name];
 
           const onPress = () => {
+            playClickSound();
             try {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             } catch {
@@ -240,6 +242,7 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
                   style={styles.centerActionButton}
                   activeOpacity={0.9}
                   onPress={() => {
+                    playClickSound();
                     try {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                     } catch {

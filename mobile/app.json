@@ -30,7 +30,8 @@
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
         "android.permission.VIBRATE",
-        "android.permission.READ_MEDIA_IMAGES"
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#000000",
@@ -56,7 +57,6 @@
       "expo-secure-store",
       "expo-sqlite",
       "expo-font",
-      "expo-image",
       "expo-asset",
       [
         "expo-camera",
@@ -72,7 +72,9 @@
         }
       ],
       "expo-local-authentication",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications",
+      "expo-audio"
     ]
   }
 }

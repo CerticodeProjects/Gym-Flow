@@ -29,6 +29,7 @@ import { NutritionScreen } from '../screens/NutritionScreen';
 import { BarcodeScannerScreen } from '../screens/BarcodeScannerScreen';
 import { AiFoodScannerScreen } from '../screens/AiFoodScannerScreen';
 import { WaterIntakeScreen } from '../screens/WaterIntakeScreen';
+import { WaterHistoryScreen } from '../screens/WaterHistoryScreen';
 import { AiCoachScreen } from '../screens/AiCoachScreen';
 import { WorkoutSelectScreen } from '../screens/WorkoutSelectScreen';
 import { CustomWorkoutDetailScreen } from '../screens/CustomWorkoutDetailScreen';
@@ -51,17 +52,16 @@ const AuthNavigator: React.FC = () => {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.background },
-        animation: 'fade',
+        animation: 'ios_from_right',
+        animationDuration: 280,
+        gestureEnabled: true,
+        fullScreenGestureEnabled: true,
       }}
     >
-      <AuthStack.Screen name="Login" component={LoginScreen} />
+      <AuthStack.Screen name="Login" component={LoginScreen} options={{ animation: 'fade' }} />
       <AuthStack.Screen name="Onboarding" component={OnboardingScreen} />
-      <AuthStack.Screen name="Welcome" component={WelcomeScreen} />
-      <AuthStack.Screen
-        name="ProfileSetup"
-        component={ProfileSetupScreen}
-        options={{ animation: 'slide_from_right' }}
-      />
+      <AuthStack.Screen name="Welcome" component={WelcomeScreen} options={{ animation: 'fade_from_bottom' }} />
+      <AuthStack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
       <AuthStack.Screen name="ForcedPasswordReset" component={ForcedPasswordResetScreen} />
       <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
     </AuthStack.Navigator>
@@ -163,40 +163,33 @@ export const RootNavigator: React.FC = () => {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
+          animation: 'ios_from_right',
+          animationDuration: 280,
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
         }}
       >
         {!isAuthenticated || mustChangePassword ? (
-          <Stack.Screen name="Auth" component={AuthNavigator} />
+          <Stack.Screen name="Auth" component={AuthNavigator} options={{ animation: 'fade' }} />
         ) : (
           <>
-            <Stack.Screen name="MainTabs" component={MainTabNavigator} />
-            <Stack.Screen
-              name="ProfileSetup"
-              component={ProfileSetupScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="WorkoutDetail"
-              component={WorkoutDetailScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen
-              name="ScheduleScreen"
-              component={ScheduleScreen}
-              options={{ animation: 'slide_from_right' }}
-            />
-            <Stack.Screen name="NutritionScreen" component={NutritionScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="BarcodeScannerScreen" component={BarcodeScannerScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="AiFoodScannerScreen" component={AiFoodScannerScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="WaterIntakeScreen" component={WaterIntakeScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="AiCoachScreen" component={AiCoachScreen} options={{ animation: 'slide_from_bottom' }} />
-            <Stack.Screen name="WorkoutSelectScreen" component={WorkoutSelectScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="CustomWorkoutDetailScreen" component={CustomWorkoutDetailScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="WorkoutHistoryScreen" component={WorkoutHistoryScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="AiWorkoutGenerateScreen" component={AiWorkoutGenerateScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="StreakScreen" component={StreakScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="ExerciseDetailScreen" component={ExerciseDetailScreen} options={{ animation: 'slide_from_right' }} />
-            <Stack.Screen name="AccountDetailsScreen" component={AccountDetailsScreen} options={{ animation: 'slide_from_right' }} />
+            <Stack.Screen name="MainTabs" component={MainTabNavigator} options={{ animation: 'fade' }} />
+            <Stack.Screen name="ProfileSetup" component={ProfileSetupScreen} />
+            <Stack.Screen name="WorkoutDetail" component={WorkoutDetailScreen} />
+            <Stack.Screen name="ScheduleScreen" component={ScheduleScreen} />
+            <Stack.Screen name="NutritionScreen" component={NutritionScreen} options={{ animation: 'fade_from_bottom', animationDuration: 260 }} />
+            <Stack.Screen name="BarcodeScannerScreen" component={BarcodeScannerScreen} options={{ animation: 'fade_from_bottom', animationDuration: 240 }} />
+            <Stack.Screen name="AiFoodScannerScreen" component={AiFoodScannerScreen} options={{ animation: 'fade_from_bottom', animationDuration: 240 }} />
+            <Stack.Screen name="WaterIntakeScreen" component={WaterIntakeScreen} />
+            <Stack.Screen name="WaterHistoryScreen" component={WaterHistoryScreen} />
+            <Stack.Screen name="AiCoachScreen" component={AiCoachScreen} options={{ animation: 'fade_from_bottom', animationDuration: 260 }} />
+            <Stack.Screen name="WorkoutSelectScreen" component={WorkoutSelectScreen} />
+            <Stack.Screen name="CustomWorkoutDetailScreen" component={CustomWorkoutDetailScreen} />
+            <Stack.Screen name="WorkoutHistoryScreen" component={WorkoutHistoryScreen} />
+            <Stack.Screen name="AiWorkoutGenerateScreen" component={AiWorkoutGenerateScreen} />
+            <Stack.Screen name="StreakScreen" component={StreakScreen} />
+            <Stack.Screen name="ExerciseDetailScreen" component={ExerciseDetailScreen} />
+            <Stack.Screen name="AccountDetailsScreen" component={AccountDetailsScreen} />
           </>
         )}
       </Stack.Navigator>
