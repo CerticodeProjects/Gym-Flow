@@ -34,6 +34,7 @@ import { OptionWheel } from '../../components/OptionWheel';
 import { useAuthStore } from '../../store/authStore';
 import { getSyncRepository } from '../../sync/SyncRepository';
 import { getDatabase } from '../../db/connection';
+import { getPreferencesRowId } from '../../db/userScope';
 import { calculateDailyCalorieTarget } from '../../utils/nutritionCalculator';
 import { playClickSound } from '../../services/soundService';
 
@@ -579,18 +580,20 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
       });
       const targetCalories = calorieResult.targetCalories;
 
-      // Update local Preferences in SQLite
+      // Update local Preferences in SQLite scoped to active user
       try {
         const db = await getDatabase();
+        const prefId = getPreferencesRowId(user?.id);
         await db.runAsync(
           `INSERT OR IGNORE INTO Preferences (id, workout_type, intensity, weekly_workout_goal)
-           VALUES ('default', 'full-body', 'moderate', 5)`
+           VALUES (?, 'full-body', 'moderate', 5)`,
+          [prefId]
         );
         await db.runAsync(
           `UPDATE Preferences 
            SET daily_nutrition_target_calories = ?, weight_kg = ?, fitness_goal = ?
-           WHERE id = 'default'`,
-          [targetCalories, weightKg, activeGoal]
+           WHERE id = ?`,
+          [targetCalories, weightKg, activeGoal, prefId]
         );
       } catch {}
 

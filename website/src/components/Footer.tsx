@@ -529,6 +529,21 @@ export const Footer: React.FC<FooterProps> = ({
                   multiline={false}
                 />
               </a>
+              <a
+                href={isEditorMode ? undefined : '#delete-account'}
+                onClick={(e) => {
+                  if (isEditorMode) {
+                    e.preventDefault();
+                    return;
+                  }
+                  if (typeof window !== 'undefined') {
+                    window.location.hash = '#delete-account';
+                  }
+                }}
+                className="footer-legal-link"
+              >
+                <span>Delete Account</span>
+              </a>
             </div>
           </div>
         </div>

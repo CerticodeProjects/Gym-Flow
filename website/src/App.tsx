@@ -10,6 +10,7 @@ import { BentoFeatures } from './components/BentoFeatures';
 import { AiCoachSection } from './components/AiCoachSection';
 import { NutritionScannerSection } from './components/NutritionScannerSection';
 import { ExerciseLibraryScreen } from './components/ExerciseLibraryScreen';
+import { DeleteAccountPage } from './components/DeleteAccountPage';
 import { Testimonials } from './components/Testimonials';
 import { TestimonialsCta } from './components/TestimonialsCta';
 import { ContactSection } from './components/ContactSection';
@@ -26,7 +27,7 @@ import './components/HeroSection.css';
 import { Dumbbell, ArrowRight, ShieldCheck, Activity, Flame } from './components/ui/icons';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-export type AppView = 'home' | 'exercises' | 'admin-login' | 'admin';
+export type AppView = 'home' | 'exercises' | 'delete-account' | 'admin-login' | 'admin';
 
 export const App: React.FC = () => {
   const isCmsEditor = isCmsPreviewWindow();
@@ -46,6 +47,9 @@ export const App: React.FC = () => {
     if (hash === '#exercises' || path === '/exercises') {
       return 'exercises';
     }
+    if (hash === '#delete-account' || path === '/delete-account') {
+      return 'delete-account';
+    }
     return 'home';
   });
 
@@ -63,6 +67,9 @@ export const App: React.FC = () => {
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else if (hash === '#exercises' || path === '/exercises') {
         setCurrentView('exercises');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } else if (hash === '#delete-account' || path === '/delete-account') {
+        setCurrentView('delete-account');
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else {
         setCurrentView('home');
@@ -127,7 +134,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     // Only initialize Lenis momentum smooth scrolling on public landing page / exercises (not admin or CMS visual editor)
-    if (currentView === 'admin' || currentView === 'admin-login' || isCmsEditor) {
+    if (currentView === 'admin' || currentView === 'admin-login' || currentView === 'delete-account' || isCmsEditor) {
       return;
     }
 
@@ -187,6 +194,8 @@ export const App: React.FC = () => {
         <AdminDashboard onBackToWebsite={navigateToHome} onLogout={handleLogout} />
       ) : currentView === 'admin-login' ? (
         <AdminLogin onLoginSuccess={handleLoginSuccess} onBackToWebsite={navigateToHome} />
+      ) : currentView === 'delete-account' ? (
+        <DeleteAccountPage onBackToHome={navigateToHome} />
       ) : (
         <div
           style={{

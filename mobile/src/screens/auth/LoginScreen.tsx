@@ -36,6 +36,7 @@ WebBrowser.maybeCompleteAuthSession();
 import { colors, typography, borderRadius, spacing } from '../../theme';
 import { apiClient } from '../../api/client';
 import { getDatabase } from '../../db/connection';
+import { getPreferencesRowId } from '../../db/userScope';
 import { useAuthStore, SECURE_STORE_TOKEN_KEY, SECURE_STORE_USER_ID_KEY } from '../../store/authStore';
 import { useCustomWorkoutsStore } from '../../store/customWorkoutsStore';
 import { GOOGLE_AUTH_CONFIG, isGoogleAuthLiveConfigured } from '../../config/authConfig';
@@ -287,13 +288,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ route, navigation }) =
     if (onboardingData?.fitnessGoal) {
       try {
         const db = await getDatabase();
+        const prefId = getPreferencesRowId();
         await db.runAsync(
           `INSERT OR IGNORE INTO Preferences (id, workout_type, intensity, weekly_workout_goal)
-           VALUES ('default', 'full-body', 'moderate', 5)`
+           VALUES (?, 'full-body', 'moderate', 5)`,
+          [prefId]
         );
         await db.runAsync(
-          `UPDATE Preferences SET fitness_goal = ? WHERE id = 'default'`,
-          [onboardingData.fitnessGoal]
+          `UPDATE Preferences SET fitness_goal = ? WHERE id = ?`,
+          [onboardingData.fitnessGoal, prefId]
         );
       } catch {
         // Optional sync in mock/offline

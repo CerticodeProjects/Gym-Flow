@@ -18,6 +18,7 @@ import { Lock } from '../components/icons';
 import { DashboardSkeleton } from '../components/SkeletonLoader';
 import { ErrorCard } from '../components/ErrorCard';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import { useAuthStore } from '../store/authStore';
 import { useCustomWorkoutsStore } from '../store/customWorkoutsStore';
 import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
@@ -107,6 +108,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
       const db = await getDatabase();
       const d = new Date();
       const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      await ensureUserScopedColumns(db);
+      const uid = getActiveUserId(user?.id);
+      const prefId = getPreferencesRowId(user?.id);
+
       const res = await db.getFirstAsync<{
         total: number | null;
         protein: number | null;
@@ -118,12 +123,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
            SUM(protein_g) as protein,
            SUM(carbs_g) as carbs,
            SUM(fat_g) as fat
-         FROM NutritionEntry WHERE date_key = ?`,
-        [todayKey]
+         FROM NutritionEntry WHERE user_id = ? AND date_key = ?`,
+        [uid, todayKey]
       );
       const prefRow = await db.getFirstAsync<{ daily_nutrition_target_calories: number | null; fitness_goal?: string | null }>(
         `SELECT daily_nutrition_target_calories, fitness_goal FROM Preferences WHERE id = ?`,
-        ['default']
+        [prefId]
       );
 
       let activeTarget: number | null = null;
@@ -142,9 +147,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ navigation, ro
         activeTarget = calculated.targetCalories;
         calculatedMacros = calculated.macros;
         try {
+          await db.runAsync(`INSERT OR IGNORE INTO Preferences (id) VALUES (?)`, [prefId]);
           await db.runAsync(
-            `UPDATE Preferences SET daily_nutrition_target_calories = ? WHERE id = 'default'`,
-            [activeTarget]
+            `UPDATE Preferences SET daily_nutrition_target_calories = ? WHERE id = ?`,
+            [activeTarget, prefId]
           );
         } catch {}
       } else if (isProfileComplete && prefRow?.daily_nutrition_target_calories && prefRow.daily_nutrition_target_calories > 0) {

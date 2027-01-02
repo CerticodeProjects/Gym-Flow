@@ -11,6 +11,7 @@ import { BackButton } from '../components/BackButton';
 import * as Haptics from 'expo-haptics';
 import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import * as Crypto from 'expo-crypto';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
@@ -84,6 +85,7 @@ function localDateKey(): string {
  */
 async function gatherUserHealthContext(
   user: {
+    id?: number | string;
     weight_kg?: number;
     height_cm?: number;
     gender?: string;
@@ -93,6 +95,9 @@ async function gatherUserHealthContext(
   } | null,
 ): Promise<UserHealthContext> {
   const db = await getDatabase();
+  await ensureUserScopedColumns(db);
+  const uid = getActiveUserId(user?.id);
+  const prefId = getPreferencesRowId(user?.id);
   const dateKey = localDateKey();
 
   // 1. Preferences
@@ -104,7 +109,7 @@ async function gatherUserHealthContext(
     daily_nutrition_target_calories: number | null;
   }>(
     'SELECT weight_kg, weekly_workout_goal, intensity, fitness_goal, daily_nutrition_target_calories FROM Preferences WHERE id = ?',
-    ['default']
+    [prefId]
   );
 
   // 2. Body metrics — prefer user profile from auth store, fallback to Preferences
@@ -120,7 +125,8 @@ async function gatherUserHealthContext(
   // Sync Preferences in SQLite if user has a defined fitness goal
   if (user?.fitness_goal && user.fitness_goal !== prefs?.fitness_goal) {
     try {
-      await db.runAsync('UPDATE Preferences SET fitness_goal = ? WHERE id = ?', [user.fitness_goal, 'default']);
+      await db.runAsync('INSERT OR IGNORE INTO Preferences (id) VALUES (?)', [prefId]);
+      await db.runAsync('UPDATE Preferences SET fitness_goal = ? WHERE id = ?', [user.fitness_goal, prefId]);
     } catch {}
   }
 
@@ -139,9 +145,10 @@ async function gatherUserHealthContext(
       });
       dailyCalorieTarget = result.targetCalories;
       try {
+        await db.runAsync('INSERT OR IGNORE INTO Preferences (id) VALUES (?)', [prefId]);
         await db.runAsync(
-          `UPDATE Preferences SET daily_nutrition_target_calories = ?, fitness_goal = ? WHERE id = 'default'`,
-          [dailyCalorieTarget, fitnessGoal]
+          `UPDATE Preferences SET daily_nutrition_target_calories = ?, fitness_goal = ? WHERE id = ?`,
+          [dailyCalorieTarget, fitnessGoal, prefId]
         );
       } catch {}
     } catch { /* graceful fallback */ }
@@ -157,17 +164,17 @@ async function gatherUserHealthContext(
             COALESCE(SUM(protein_g),0) as total_p,
             COALESCE(SUM(carbs_g),0) as total_c,
             COALESCE(SUM(fat_g),0) as total_f
-     FROM NutritionEntry WHERE date_key = ?`, [dateKey]
+     FROM NutritionEntry WHERE user_id = ? AND date_key = ?`, [uid, dateKey]
   );
 
   const mealsLogged = await db.getAllAsync<{ meal_type: string }>(
-    `SELECT DISTINCT meal_type FROM NutritionEntry WHERE date_key = ?`, [dateKey]
+    `SELECT DISTINCT meal_type FROM NutritionEntry WHERE user_id = ? AND date_key = ?`, [uid, dateKey]
   );
 
   // 5. Today's water intake
   const waterRow = await db.getFirstAsync<{ total_ml: number }>(
-    `SELECT COALESCE(SUM(amount_ml),0) as total_ml FROM WaterIntakeEntry WHERE date_key = ?`,
-    [dateKey]
+    `SELECT COALESCE(SUM(amount_ml),0) as total_ml FROM WaterIntakeEntry WHERE user_id = ? AND date_key = ?`,
+    [uid, dateKey]
   );
   const intensityStr = prefs?.intensity ?? 'moderate';
   const waterTarget = weight
@@ -180,21 +187,24 @@ async function gatherUserHealthContext(
   }>(
     `SELECT workout_title, completed_at, calories_burned
      FROM ProgressEntry
-     WHERE completed_at >= date('now', '-7 days')
-     ORDER BY completed_at DESC LIMIT 5`
+     WHERE user_id = ? AND completed_at >= date('now', '-7 days')
+     ORDER BY completed_at DESC LIMIT 5`,
+    [uid]
   );
 
   // 7. Workouts completed this week
   const weekCountRow = await db.getFirstAsync<{ cnt: number }>(
     `SELECT COUNT(*) as cnt FROM ProgressEntry
-     WHERE completed_at >= date('now', 'weekday 0', '-6 days')`
+     WHERE user_id = ? AND completed_at >= date('now', 'weekday 0', '-6 days')`,
+    [uid]
   );
 
   // 8. Streak — count consecutive days with at least 1 workout
   let streak = 0;
   try {
     const streakRows = await db.getAllAsync<{ d: string }>(
-      `SELECT DISTINCT date(completed_at) as d FROM ProgressEntry ORDER BY d DESC LIMIT 60`
+      `SELECT DISTINCT date(completed_at) as d FROM ProgressEntry WHERE user_id = ? ORDER BY d DESC LIMIT 60`,
+      [uid]
     );
     if (streakRows.length > 0) {
       const today = new Date();

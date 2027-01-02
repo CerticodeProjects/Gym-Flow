@@ -1,4 +1,5 @@
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, ensureUserScopedColumns } from '../db/userScope';
 import { useWorkoutHistoryStore } from '../store/workoutHistoryStore';
 import { useAuthStore } from '../store/authStore';
 
@@ -298,10 +299,8 @@ export async function getStreakData(): Promise<StreakData> {
       );
     `);
 
-    // Ensure user_id column exists
-    try {
-      await db.execAsync('ALTER TABLE ProgressEntry ADD COLUMN user_id TEXT;');
-    } catch {}
+    // Ensure user_id column exists on all user-scoped tables
+    await ensureUserScopedColumns(db);
 
     // Clean up test seed fixtures ('p1' through 'p14' or 'seed-%')
     try {
@@ -310,25 +309,16 @@ export async function getStreakData(): Promise<StreakData> {
       );
     } catch {}
 
-    // Fetch workout entries, filtering out mock seed data and ensuring current user scoping
-    let rows: { completed_at: string }[] = [];
-    if (currentUserId) {
-      rows = await db.getAllAsync<{ completed_at: string }>(
-        `SELECT completed_at FROM ProgressEntry 
-         WHERE completed_at IS NOT NULL 
-           AND id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')
-           AND id NOT LIKE 'seed-%'
-           AND (user_id = ? OR user_id IS NULL)`,
-        [currentUserId]
-      );
-    } else {
-      rows = await db.getAllAsync<{ completed_at: string }>(
-        `SELECT completed_at FROM ProgressEntry 
-         WHERE completed_at IS NOT NULL
-           AND id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')
-           AND id NOT LIKE 'seed-%'`
-      );
-    }
+    // Fetch workout entries strictly scoped to active user
+    const scopedUid = getActiveUserId(currentUserId);
+    const rows = await db.getAllAsync<{ completed_at: string }>(
+      `SELECT completed_at FROM ProgressEntry 
+       WHERE completed_at IS NOT NULL 
+         AND id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')
+         AND id NOT LIKE 'seed-%'
+         AND user_id = ?`,
+      [scopedUid]
+    );
 
     if (rows && rows.length > 0) {
       for (const row of rows) {
@@ -338,10 +328,11 @@ export async function getStreakData(): Promise<StreakData> {
       }
     }
 
-    // Also include days where the user logged nutrition or water intake
+    // Also include days where this specific user logged nutrition or water intake
     try {
       const nutritionDates = await db.getAllAsync<{ date_key: string }>(
-        `SELECT DISTINCT date_key FROM NutritionEntry WHERE date_key IS NOT NULL`
+        `SELECT DISTINCT date_key FROM NutritionEntry WHERE user_id = ? AND date_key IS NOT NULL`,
+        [scopedUid]
       );
       for (const row of nutritionDates || []) {
         if (row.date_key) {
@@ -352,7 +343,8 @@ export async function getStreakData(): Promise<StreakData> {
 
     try {
       const waterDates = await db.getAllAsync<{ date_key: string }>(
-        `SELECT DISTINCT date_key FROM WaterIntakeEntry WHERE date_key IS NOT NULL`
+        `SELECT DISTINCT date_key FROM WaterIntakeEntry WHERE user_id = ? AND date_key IS NOT NULL`,
+        [scopedUid]
       );
       for (const row of waterDates || []) {
         if (row.date_key) {

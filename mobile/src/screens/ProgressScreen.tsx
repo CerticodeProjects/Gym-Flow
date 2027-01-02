@@ -43,6 +43,7 @@ import { WorkoutCardSkeleton } from '../components/SkeletonLoader';
 import { ErrorCard } from '../components/ErrorCard';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import { GlideSelect } from '../components/GlideSelect';
 import { useAuthStore } from '../store/authStore';
 import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
@@ -171,17 +172,22 @@ export const ProgressScreen: React.FC = () => {
     setError(null);
     try {
       const db = await getDatabase();
+      const user = useAuthStore.getState().user;
+      const uid = getActiveUserId(user?.id);
+      const prefId = getPreferencesRowId(user?.id);
 
       // Ensure tables exist defensively
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS WaterIntakeEntry (
           id TEXT PRIMARY KEY,
+          user_id TEXT,
           amount_ml INTEGER NOT NULL,
           logged_at TEXT NOT NULL,
           date_key TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS NutritionEntry (
           id TEXT PRIMARY KEY,
+          user_id TEXT,
           food_name TEXT,
           name TEXT,
           meal_type TEXT,
@@ -194,6 +200,7 @@ export const ProgressScreen: React.FC = () => {
         );
         CREATE TABLE IF NOT EXISTS ProgressEntry (
           id TEXT PRIMARY KEY,
+          user_id TEXT,
           workout_id TEXT,
           workout_title TEXT,
           completed_at TEXT NOT NULL,
@@ -204,6 +211,7 @@ export const ProgressScreen: React.FC = () => {
           updated_at TEXT
         );
       `);
+      await ensureUserScopedColumns(db);
 
       // Ensure missing columns exist defensively across all table schema variations
       try { await db.execAsync('ALTER TABLE NutritionEntry ADD COLUMN food_name TEXT;'); } catch {}
@@ -216,12 +224,10 @@ export const ProgressScreen: React.FC = () => {
       // Read real user preferences and biometrics safely
       let prefs: any = null;
       try {
-        prefs = await db.getFirstAsync<any>('SELECT * FROM Preferences WHERE id = ?', ['default']);
+        prefs = await db.getFirstAsync<any>('SELECT * FROM Preferences WHERE id = ?', [prefId]);
       } catch (prefErr) {
         console.warn('[ProgressScreen] Error reading Preferences:', prefErr);
       }
-
-      const user = useAuthStore.getState().user;
 
       // 1. Dynamic Nutrition Target
       let targetNutritionCalories = prefs?.daily_nutrition_target_calories || user?.daily_calorie_target || null;
@@ -258,8 +264,8 @@ export const ProgressScreen: React.FC = () => {
 
       // 1. Fetch & Compute Workout Data
       const workoutRows = await db.getAllAsync<any>(
-        'SELECT id, workout_id, workout_title, completed_at, duration_seconds, calories_burned FROM ProgressEntry WHERE completed_at >= ? ORDER BY completed_at DESC',
-        [cutoffDate.toISOString()]
+        'SELECT id, workout_id, workout_title, completed_at, duration_seconds, calories_burned FROM ProgressEntry WHERE user_id = ? AND completed_at >= ? ORDER BY completed_at DESC',
+        [uid, cutoffDate.toISOString()]
       );
 
       // Create calendar day map
@@ -329,9 +335,9 @@ export const ProgressScreen: React.FC = () => {
                 COALESCE(NULLIF(food_name, ''), NULLIF(name, ''), 'Meal') AS food_name, 
                 calories, protein_g, carbs_g, fat_g, logged_at, date_key 
          FROM NutritionEntry 
-         WHERE date_key >= ? 
+         WHERE user_id = ? AND date_key >= ? 
          ORDER BY logged_at DESC`,
-        [cutoffDateKey]
+        [uid, cutoffDateKey]
       );
 
       const nutritionMap: { [key: string]: number } = {};
@@ -389,8 +395,8 @@ export const ProgressScreen: React.FC = () => {
 
       // 3. Fetch & Compute Water Data
       const waterRows = await db.getAllAsync<any>(
-        'SELECT id, amount_ml, logged_at, date_key FROM WaterIntakeEntry WHERE date_key >= ? ORDER BY logged_at DESC',
-        [cutoffDateKey]
+        'SELECT id, amount_ml, logged_at, date_key FROM WaterIntakeEntry WHERE user_id = ? AND date_key >= ? ORDER BY logged_at DESC',
+        [uid, cutoffDateKey]
       );
 
       const waterMap: { [key: string]: number } = {};

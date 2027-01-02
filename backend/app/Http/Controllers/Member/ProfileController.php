@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Member;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProfileController extends Controller
 {
@@ -45,6 +46,34 @@ class ProfileController extends Controller
         $user->load('membership');
 
         return response()->json($this->profileResponse($user));
+    }
+
+    /**
+     * DELETE /api/v1/member/profile
+     * Permanently deletes the authenticated member account and all associated data.
+     * Required by Google Play Store Account Deletion Policy.
+     */
+    public function destroy(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        DB::transaction(function () use ($user) {
+            $user->tokens()->delete();
+            $user->attendances()->delete();
+            $user->progressEntries()->delete();
+            $user->sessionBookings()->delete();
+            $user->waterIntakeEntries()->delete();
+            $user->nutritionEntries()->delete();
+            $user->customWorkouts()->delete();
+            $user->preferences()->delete();
+            $user->membership()->delete();
+            $user->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your account and associated data have been permanently deleted.',
+        ]);
     }
 
     /**

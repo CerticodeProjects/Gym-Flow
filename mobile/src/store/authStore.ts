@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import { setAuthToken } from '../api/client';
 import { useWorkoutHistoryStore } from './workoutHistoryStore';
 import { useCustomWorkoutsStore } from './customWorkoutsStore';
+import { useRecentWorkoutsStore } from './recentWorkoutsStore';
 import { getDatabase } from '../db/connection';
 import type { User } from '../types';
 
@@ -75,6 +76,7 @@ interface AuthState {
   updateUser: (partialUser: Partial<User>) => Promise<void>;
   setMustChangePassword: (mustChange: boolean) => void;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<{ success: boolean; error?: string }>;
   checkAuth: () => Promise<void>;
 }
 
@@ -169,13 +171,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       try {
         useCustomWorkoutsStore.getState().clearForLogout();
       } catch {}
+      try {
+        useRecentWorkoutsStore.getState().clearRecent();
+      } catch {}
     }
 
     if (!resolvedUser.is_profile_completed || (prevUserId && prevUserId !== user.id)) {
       try {
         const db = await getDatabase();
         await db.runAsync(
-          `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL WHERE id = 'default'`
+          `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL, fitness_goal = NULL WHERE id = 'default'`
         );
       } catch {}
     }
@@ -274,9 +279,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       useCustomWorkoutsStore.getState().clearForLogout();
     } catch {}
     try {
+      useRecentWorkoutsStore.getState().clearRecent();
+    } catch {}
+    try {
       const db = await getDatabase();
       await db.runAsync(
-        `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL WHERE id = 'default'`
+        `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL, fitness_goal = NULL WHERE id = 'default'`
       );
     } catch {}
     setAuthToken(null);
@@ -287,6 +295,92 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mustChangePassword: false,
       isLoading: false,
     });
+  },
+
+  deleteAccount: async () => {
+    const currentId = get().user?.id;
+    const currentToken = get().token;
+
+    // Delete server-side account first (skip only for purely local offline fallback sessions)
+    if (currentToken && !currentToken.startsWith('google-session-')) {
+      try {
+        const { apiClient } = await import('../api/client');
+        await apiClient.delete('/api/v1/member/profile', { timeout: 10000 });
+      } catch (err: any) {
+        const status = err?.response?.status;
+        // Treat 401/404 as already removed on server; otherwise surface friendly error
+        if (status !== 401 && status !== 404) {
+          return {
+            success: false,
+            error:
+              'We could not delete your account right now. Please check your internet connection and try again.',
+          };
+        }
+      }
+    }
+
+    // Cancel any scheduled local notifications
+    try {
+      const notif = await import('../services/notificationsService');
+      await notif.disableWorkoutReminders();
+    } catch {}
+
+    // Wipe all SecureStore keys for this user
+    try {
+      await SecureStore.deleteItemAsync(SECURE_STORE_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(SECURE_STORE_USER_ID_KEY);
+      if (currentId !== undefined && currentId !== null) {
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_DEFAULT_PHOTO_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_NAME_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_EMAIL_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_PROFILE_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_PROFILE_COMPLETED_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_FITNESS_GOAL_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`gymflow_reminders_enabled_${currentId}`);
+      }
+    } catch {}
+
+    // Clear in-memory stores
+    try {
+      useWorkoutHistoryStore.getState().clearHistory();
+    } catch {}
+    try {
+      useCustomWorkoutsStore.getState().clearForLogout();
+    } catch {}
+    try {
+      useRecentWorkoutsStore.getState().clearRecent();
+    } catch {}
+
+    // Wipe local SQLite data strictly for this deleted user (preserves other local accounts)
+    try {
+      const db = await getDatabase();
+      if (currentId !== undefined && currentId !== null) {
+        const uid = String(currentId);
+        const prefId = `user_${uid}`;
+        await db.runAsync('DELETE FROM NutritionEntry WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM WaterIntakeEntry WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM ProgressEntry WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM DailyCheckIn WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM ChatMessage WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM CustomWorkout WHERE user_id = ?', [uid]).catch(() => {});
+        await db.runAsync('DELETE FROM Preferences WHERE id = ?', [prefId]).catch(() => {});
+      }
+      await db.runAsync(
+        `UPDATE Preferences SET daily_nutrition_target_calories = NULL, weight_kg = NULL, fitness_goal = NULL WHERE id = 'default'`
+      );
+    } catch {}
+
+    setAuthToken(null);
+    set({
+      token: null,
+      user: null,
+      isAuthenticated: false,
+      mustChangePassword: false,
+      isLoading: false,
+    });
+
+    return { success: true };
   },
 
   checkAuth: async () => {

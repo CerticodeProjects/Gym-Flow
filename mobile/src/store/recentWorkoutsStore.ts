@@ -3,6 +3,7 @@ import { create } from 'zustand';
 interface RecentWorkoutsState {
   recentIds: string[];
   addRecentId: (id: string) => void;
+  clearRecent: () => void;
 }
 
 export const useRecentWorkoutsStore = create<RecentWorkoutsState>((set) => ({
@@ -12,4 +13,5 @@ export const useRecentWorkoutsStore = create<RecentWorkoutsState>((set) => ({
       const filtered = state.recentIds.filter((item) => item !== id);
       return { recentIds: [id, ...filtered].slice(0, 8) };
     }),
+  clearRecent: () => set({ recentIds: [] }),
 }));

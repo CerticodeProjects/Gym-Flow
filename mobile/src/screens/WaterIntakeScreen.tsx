@@ -13,6 +13,7 @@ import { playClickSound } from '../services/soundService';
 import { colors, typography, borderRadius } from '../theme';
 import { PercentRing } from '../components/PercentRing';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import { useAuthStore } from '../store/authStore';
 import * as Crypto from 'expo-crypto';
 
@@ -104,24 +105,29 @@ export const WaterIntakeScreen: React.FC = () => {
     }
     try {
       const db = await getDatabase();
+      await ensureUserScopedColumns(db);
+      const uid = getActiveUserId(user?.id);
+      const prefId = getPreferencesRowId(user?.id);
+
       const prefs = await db.getFirstAsync<{ weight_kg: number | null; intensity: string }>(
-        'SELECT weight_kg, intensity FROM Preferences WHERE id = ?', ['default']
+        'SELECT weight_kg, intensity FROM Preferences WHERE id = ?', [prefId]
       );
       if (prefs?.weight_kg) setWeightKg(prefs.weight_kg);
+      else if (user?.weight_kg) setWeightKg(user.weight_kg);
       if (prefs?.intensity) setIntensity(prefs.intensity);
 
       const entries = await db.getAllAsync<WaterEntry>(
-        'SELECT id, amount_ml, logged_at FROM WaterIntakeEntry WHERE date_key = ? ORDER BY logged_at ASC',
-        [dateKey]
+        'SELECT id, amount_ml, logged_at FROM WaterIntakeEntry WHERE user_id = ? AND date_key = ? ORDER BY logged_at ASC',
+        [uid, dateKey]
       );
       setTodayEntries(entries);
 
       const history = await db.getAllAsync<DayHistory>(
         `SELECT date_key, SUM(amount_ml) as total_ml
          FROM WaterIntakeEntry
-         WHERE date_key >= date('now','-6 days')
+         WHERE user_id = ? AND date_key >= date('now','-6 days')
          GROUP BY date_key ORDER BY date_key ASC`,
-        []
+        [uid]
       );
       setWeekHistory(history);
     } catch (err) {
@@ -129,7 +135,7 @@ export const WaterIntakeScreen: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [isProfileComplete, dateKey]);
+  }, [isProfileComplete, dateKey, user?.id, user?.weight_kg]);
 
   useFocusEffect(useCallback(() => {
     if (!isProfileComplete) return;
@@ -197,11 +203,13 @@ export const WaterIntakeScreen: React.FC = () => {
     try {
       triggerWaterAnimation(amountMl);
       const db  = await getDatabase();
+      await ensureUserScopedColumns(db);
+      const uid = getActiveUserId(user?.id);
       const id  = Crypto.randomUUID();
       const now = new Date().toISOString();
       await db.runAsync(
-        'INSERT INTO WaterIntakeEntry (id, amount_ml, logged_at, date_key) VALUES (?, ?, ?, ?)',
-        [id, amountMl, now, dateKey]
+        'INSERT INTO WaterIntakeEntry (id, user_id, amount_ml, logged_at, date_key) VALUES (?, ?, ?, ?, ?)',
+        [id, uid, amountMl, now, dateKey]
       );
       try {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -231,7 +239,8 @@ export const WaterIntakeScreen: React.FC = () => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       } catch {}
       const db = await getDatabase();
-      await db.runAsync('DELETE FROM WaterIntakeEntry WHERE id = ?', [id]);
+      const uid = getActiveUserId(user?.id);
+      await db.runAsync('DELETE FROM WaterIntakeEntry WHERE id = ? AND user_id = ?', [id, uid]);
       setTodayEntries(prev => prev.filter(e => e.id !== id));
       await loadData();
     } catch (err) { console.error('[WaterIntake] deleteEntry:', err); }

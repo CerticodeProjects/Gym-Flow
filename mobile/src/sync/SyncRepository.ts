@@ -11,6 +11,7 @@
 
 import { apiClient } from '../api/client';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import {
   rowToWorkout,
   workoutToRow,
@@ -390,8 +391,11 @@ export class SyncRepository implements ISyncRepository {
     if (!forceRefresh) {
       try {
         const db = await this.getDb();
+        await ensureUserScopedColumns(db);
+        const uid = getActiveUserId();
         const rows = await db.getAllAsync<any>(
-          "SELECT * FROM ProgressEntry WHERE id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') AND id NOT LIKE 'seed-%' ORDER BY completed_at DESC"
+          "SELECT * FROM ProgressEntry WHERE user_id = ? AND id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') AND id NOT LIKE 'seed-%' ORDER BY completed_at DESC",
+          [uid]
         );
         if (rows.length > 0) {
           const allHistory = rows.map(rowToProgressEntry);
@@ -476,6 +480,8 @@ export class SyncRepository implements ISyncRepository {
       // Cache individual progress entries
       try {
         const db = await this.getDb();
+        await ensureUserScopedColumns(db);
+        const uid = getActiveUserId();
         try {
           await db.runAsync(
             `DELETE FROM ProgressEntry WHERE id IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') OR id LIKE 'seed-%'`
@@ -485,10 +491,10 @@ export class SyncRepository implements ISyncRepository {
           try {
             await db.runAsync(
               `INSERT OR REPLACE INTO ProgressEntry
-               (id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+               (id, user_id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
-                entry.id, entry.workout_id, entry.workout_title ?? null,
+                entry.id, uid, entry.workout_id, entry.workout_title ?? null,
                 entry.completed_at, entry.duration_seconds, entry.calories_burned,
                 entry.heart_rate ?? null, entry.idempotency_key ?? null,
               ]
@@ -513,14 +519,16 @@ export class SyncRepository implements ISyncRepository {
       const resp = await this.http.get('/api/v1/member/progress', { params: { period: apiPeriod } });
       const entries: ProgressEntry[] = resp.data?.history ?? [];
       const db = await this.getDb();
+      await ensureUserScopedColumns(db);
+      const uid = getActiveUserId();
       for (const entry of entries) {
         try {
           await db.runAsync(
             `INSERT OR REPLACE INTO ProgressEntry
-             (id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, user_id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
-              entry.id, entry.workout_id, entry.workout_title ?? null,
+              entry.id, uid, entry.workout_id, entry.workout_title ?? null,
               entry.completed_at, entry.duration_seconds, entry.calories_burned,
               entry.heart_rate ?? null, entry.idempotency_key ?? null,
             ]
@@ -539,10 +547,11 @@ export class SyncRepository implements ISyncRepository {
   async getPreferences(options: { forceRefresh?: boolean } = {}): Promise<Preferences | null> {
     const db = await this.getDb();
     const { forceRefresh = false } = options;
+    const prefId = getPreferencesRowId();
 
     if (!forceRefresh) {
       try {
-        const row = await db.getFirstAsync<any>("SELECT * FROM Preferences WHERE id = 'default'");
+        const row = await db.getFirstAsync<any>('SELECT * FROM Preferences WHERE id = ?', [prefId]);
         if (row) return rowToPreferences(row);
       } catch {
         // Fall through
@@ -557,14 +566,14 @@ export class SyncRepository implements ISyncRepository {
         await db.runAsync(
           `INSERT OR REPLACE INTO Preferences (id, workout_type, intensity, weekly_workout_goal)
            VALUES (?, ?, ?, ?)`,
-          [row.id, row.workout_type, row.intensity, row.weekly_workout_goal]
+          [prefId, row.workout_type, row.intensity, row.weekly_workout_goal]
         ).catch(() => {});
         return pref;
       }
       return null;
     } catch {
       try {
-        const row = await db.getFirstAsync<any>("SELECT * FROM Preferences WHERE id = 'default'");
+        const row = await db.getFirstAsync<any>('SELECT * FROM Preferences WHERE id = ?', [prefId]);
         return row ? rowToPreferences(row) : null;
       } catch {
         return null;
@@ -574,12 +583,14 @@ export class SyncRepository implements ISyncRepository {
 
   async updatePreferences(pref: Partial<Preferences>): Promise<Preferences> {
     const db = await this.getDb();
+    const prefId = getPreferencesRowId();
 
-    // Optimistically update local SQLite
+    // Optimistically update local SQLite scoped to active user
     try {
       await db.runAsync(
         `INSERT OR IGNORE INTO Preferences (id, workout_type, intensity, weekly_workout_goal)
-         VALUES ('default', 'full-body', 'moderate', 5)`
+         VALUES (?, 'full-body', 'moderate', 5)`,
+        [prefId]
       );
       const updates: string[] = [];
       const params: any[] = [];
@@ -590,7 +601,7 @@ export class SyncRepository implements ISyncRepository {
       if (pref.weight_kg !== undefined) { updates.push('weight_kg = ?'); params.push(pref.weight_kg); }
       if (pref.fitness_goal !== undefined) { updates.push('fitness_goal = ?'); params.push(pref.fitness_goal); }
       if (updates.length > 0) {
-        params.push('default');
+        params.push(prefId);
         await db.runAsync(
           `UPDATE Preferences SET ${updates.join(', ')} WHERE id = ?`,
           params
@@ -670,6 +681,7 @@ export class SyncRepository implements ISyncRepository {
         calories_burned: entry.calories_burned,
         heart_rate: entry.heart_rate ?? null,
         idempotency_key,
+        user_id: getActiveUserId(),
       },
       idempotency_key,
     });
@@ -677,12 +689,15 @@ export class SyncRepository implements ISyncRepository {
     // Optimistically write to local SQLite ProgressEntry and Workout completion
     try {
       const db = await this.getDb();
+      await ensureUserScopedColumns(db);
+      const uid = getActiveUserId();
       await db.runAsync(
         `INSERT OR REPLACE INTO ProgressEntry
-         (id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, user_id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, heart_rate, idempotency_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.id,
+          uid,
           entry.workout_id,
           entry.workout_title ?? null,
           entry.completed_at,

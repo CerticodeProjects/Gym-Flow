@@ -16,6 +16,7 @@ import { Droplets, Clock } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, ensureUserScopedColumns } from '../db/userScope';
 import { playClickSound } from '../services/soundService';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
@@ -73,16 +74,20 @@ export const WaterHistoryScreen: React.FC = () => {
   const loadHistory = useCallback(async () => {
     try {
       const db = await getDatabase();
+      const uid = getActiveUserId();
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS WaterIntakeEntry (
           id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT,
           amount_ml INTEGER NOT NULL,
           logged_at TEXT NOT NULL,
           date_key TEXT NOT NULL
         );
       `);
+      await ensureUserScopedColumns(db);
       const allRows = await db.getAllAsync<WaterLogRow>(
-        'SELECT id, amount_ml, logged_at, date_key FROM WaterIntakeEntry ORDER BY logged_at DESC'
+        'SELECT id, amount_ml, logged_at, date_key FROM WaterIntakeEntry WHERE user_id = ? ORDER BY logged_at DESC',
+        [uid]
       );
       setRows(allRows || []);
     } catch {

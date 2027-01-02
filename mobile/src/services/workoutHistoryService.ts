@@ -1,4 +1,5 @@
 import { getDatabase } from '../db';
+import { getActiveUserId, ensureUserScopedColumns } from '../db/userScope';
 import { getSyncRepository } from '../sync';
 import { useCustomWorkoutsStore } from '../store/customWorkoutsStore';
 import type { WorkoutHistoryItem } from '../types';
@@ -74,9 +75,11 @@ export function deduplicateWorkoutHistory(entries: WorkoutHistoryItem[]): Workou
 export async function persistWorkoutHistoryEntry(entry: WorkoutHistoryItem): Promise<void> {
   try {
     const db = await getDatabase();
+    const uid = getActiveUserId();
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS ProgressEntry (
         id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT,
         workout_id TEXT NOT NULL,
         workout_title TEXT,
         started_at TEXT,
@@ -89,13 +92,15 @@ export async function persistWorkoutHistoryEntry(entry: WorkoutHistoryItem): Pro
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
       );
     `);
+    await ensureUserScopedColumns(db);
 
     await db.runAsync(
       `INSERT OR REPLACE INTO ProgressEntry
-       (id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, sync_status)
-       VALUES (?, ?, ?, ?, ?, ?, 'synced')`,
+       (id, user_id, workout_id, workout_title, completed_at, duration_seconds, calories_burned, sync_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'synced')`,
       [
         entry.id,
+        uid,
         entry.workout_id,
         entry.workout_title || null,
         entry.completed_at,
@@ -118,13 +123,15 @@ export async function persistWorkoutHistoryEntry(entry: WorkoutHistoryItem): Pro
 export async function fetchWorkoutHistoryFromStorage(forceRefresh: boolean = false): Promise<WorkoutHistoryItem[]> {
   const accumulated: WorkoutHistoryItem[] = [];
 
-  // 1. Fetch from local SQLite ProgressEntry
+  // 1. Fetch from local SQLite ProgressEntry (strictly scoped to active user)
+  const uid = getActiveUserId();
   try {
     const db = await getDatabase();
 
     await db.execAsync(`
       CREATE TABLE IF NOT EXISTS ProgressEntry (
         id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT,
         workout_id TEXT NOT NULL,
         workout_title TEXT,
         started_at TEXT,
@@ -137,6 +144,7 @@ export async function fetchWorkoutHistoryFromStorage(forceRefresh: boolean = fal
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
       );
     `);
+    await ensureUserScopedColumns(db);
 
     const rows = await db.getAllAsync<{
       id: string;
@@ -161,9 +169,11 @@ export async function fetchWorkoutHistoryFromStorage(forceRefresh: boolean = fal
         w.sets AS workout_sets
       FROM ProgressEntry p
       LEFT JOIN Workout w ON p.workout_id = w.id
-      WHERE p.id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14') AND p.id NOT LIKE 'seed-%'
+      WHERE p.user_id = ?
+        AND p.id NOT IN ('p1','p2','p3','p4','p5','p6','p7','p8','p9','p10','p11','p12','p13','p14')
+        AND p.id NOT LIKE 'seed-%'
       ORDER BY p.completed_at DESC
-    `);
+    `, [uid]);
 
     if (rows && rows.length > 0) {
       for (const row of rows) {
@@ -202,6 +212,9 @@ export async function fetchWorkoutHistoryFromStorage(forceRefresh: boolean = fal
       for (const q of queueRows) {
         try {
           const payload = typeof q.payload === 'string' ? JSON.parse(q.payload) : q.payload;
+          if (payload && payload.user_id && String(payload.user_id) !== uid) {
+            continue;
+          }
           if (payload && (payload.workout_id || payload.workout_title)) {
             accumulated.push({
               id: `queue-${q.id}`,

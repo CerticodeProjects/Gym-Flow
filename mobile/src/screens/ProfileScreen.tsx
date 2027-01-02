@@ -43,6 +43,7 @@ import {
   VolumeX,
   Minus,
   Plus,
+  Trash2,
   X,
 } from '../components/icons';
 import { BackButton } from '../components/BackButton';
@@ -84,7 +85,7 @@ function isRemotePhotoUrl(url?: string | null): boolean {
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { user, setAuth, token, logout } = useAuthStore();
+  const { user, setAuth, token, logout, deleteAccount } = useAuthStore();
   const repo = getSyncRepository();
 
   const [preferences, setPreferences] = useState<Preferences | null>(null);
@@ -332,6 +333,10 @@ export const ProfileScreen: React.FC = () => {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -569,6 +574,31 @@ export const ProfileScreen: React.FC = () => {
     setIsLogoutOpen(true);
   };
 
+  const handleConfirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    setIsDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      try {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      } catch {}
+      const result = await deleteAccount();
+      if (!result.success) {
+        setDeleteAccountError(
+          result.error || 'We could not delete your account right now. Please try again.'
+        );
+        return;
+      }
+      useSyncStore.getState().reset();
+      setIsDeleteAccountOpen(false);
+      setDeleteConfirmText('');
+    } catch {
+      setDeleteAccountError('We could not delete your account right now. Please try again.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
+
   const membershipTier = memberData?.membership?.tier
     ? memberData.membership.tier.replace(/_/g, ' ').toUpperCase()
     : 'MEMBER';
@@ -727,6 +757,33 @@ export const ProfileScreen: React.FC = () => {
               <Text style={styles.groupedItemSubtitle}>Data privacy, security & user guidelines</Text>
             </View>
             <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
+          </TouchableOpacity>
+
+          <View style={styles.groupedDivider} />
+
+          {/* Delete Account (Required by Google Play Policy) */}
+          <TouchableOpacity
+            style={styles.groupedItem}
+            onPress={() => {
+              playClickSound();
+              try {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              } catch {}
+              setDeleteConfirmText('');
+              setDeleteAccountError(null);
+              setIsDeleteAccountOpen(true);
+            }}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Delete account"
+            testID="profile-delete-account-button"
+          >
+            <Trash2 size={19} color="#FF453A" strokeWidth={2} style={styles.groupedItemIcon} />
+            <View style={styles.groupedItemTextCol}>
+              <Text style={[styles.groupedItemTitle, { color: '#FF453A' }]}>Delete Account</Text>
+              <Text style={styles.groupedItemSubtitle}>Permanently erase your account & data</Text>
+            </View>
+            <ChevronRight size={17} color="rgba(255, 69, 58, 0.5)" />
           </TouchableOpacity>
         </View>
 
@@ -1115,7 +1172,7 @@ export const ProfileScreen: React.FC = () => {
 
               <Text style={styles.legalSectionHeading}>5. Your Privacy Rights & Data Control</Text>
               <Text style={styles.legalBody}>
-                You retain full ownership of your data. You can update your weight, height, and calorie calibration at any time, delete individual AI Coach conversations, archive or remove custom workouts, or sign out to clear active session tokens from your device. To request permanent account deletion or data export, contact support@gymflow.com.
+                You retain full ownership of your data. You can update your weight, height, and calorie calibration at any time, delete individual AI Coach conversations, archive or remove custom workouts, or sign out to clear active session tokens from your device. You can permanently delete your account and all associated data anytime in Settings → Delete Account, or request deletion online via our website&apos;s Delete Account page (or by emailing support@gymflow.com).
               </Text>
 
               <Text style={styles.legalSectionHeading}>6. Health & Training Disclaimer</Text>
@@ -1134,6 +1191,102 @@ export const ProfileScreen: React.FC = () => {
               onPress={() => setIsHelpOpen(false)}
             >
               <Text style={styles.modalPrimaryBtnText}>I Understand</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Account Confirmation Modal (Google Play Policy) */}
+      <Modal
+        visible={isDeleteAccountOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!isDeletingAccount) setIsDeleteAccountOpen(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => {
+              if (!isDeletingAccount) setIsDeleteAccountOpen(false);
+            }}
+          />
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 24) + 20 }]}>
+            <View style={styles.modalDragHandle} />
+
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Delete Account</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  if (!isDeletingAccount) setIsDeleteAccountOpen(false);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+                disabled={isDeletingAccount}
+                accessibilityRole="button"
+                accessibilityLabel="Close delete account modal"
+              >
+                <X size={20} color="#FFFFFF" strokeWidth={2.2} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.logoutAlertCard}>
+              <View style={styles.logoutAlertTextCol}>
+                <Text style={styles.logoutAlertTitle}>This action is permanent</Text>
+                <Text style={styles.logoutAlertSubtitle}>
+                  Your profile, custom workouts, meal &amp; water logs, streaks, and progress history will be permanently deleted and cannot be recovered.
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.modalField}>
+              <Text style={styles.fieldLabel}>Type DELETE to confirm</Text>
+              <View style={styles.inputBox}>
+                <TextInput
+                  style={styles.inputText}
+                  value={deleteConfirmText}
+                  onChangeText={setDeleteConfirmText}
+                  placeholder="DELETE"
+                  placeholderTextColor="rgba(255, 255, 255, 0.3)"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  editable={!isDeletingAccount}
+                  testID="delete-account-confirm-input"
+                />
+              </View>
+              {deleteAccountError ? (
+                <Text style={[styles.errorText, { marginTop: 6, fontSize: 12 }]}>
+                  {deleteAccountError}
+                </Text>
+              ) : null}
+            </View>
+
+            <TouchableOpacity
+              style={[
+                styles.modalDestructiveBtn,
+                (deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount) && {
+                  opacity: 0.45,
+                },
+              ]}
+              onPress={() => {
+                void handleConfirmDeleteAccount();
+              }}
+              disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || isDeletingAccount}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Permanently delete account"
+              testID="confirm-delete-account-button"
+            >
+              {isDeletingAccount ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Trash2 size={16} color="#FFFFFF" strokeWidth={2.2} style={{ marginRight: 8 }} />
+                  <Text style={styles.modalDestructiveBtnText}>Delete Permanently</Text>
+                </>
+              )}
             </TouchableOpacity>
           </View>
         </View>

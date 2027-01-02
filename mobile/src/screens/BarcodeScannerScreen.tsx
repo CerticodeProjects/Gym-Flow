@@ -28,6 +28,7 @@ import * as Crypto from 'expo-crypto';
 import * as Haptics from 'expo-haptics';
 
 import { colors, typography, borderRadius } from '../theme';
+import { getActiveUserId, ensureUserScopedColumns } from '../db/userScope';
 import { getDatabase } from '../db/connection';
 import {
   useBarcodeScanner,
@@ -170,12 +171,14 @@ export const BarcodeScannerScreen: React.FC = () => {
     setIsLogging(true);
     try {
       const db = await getDatabase();
+      const uid = getActiveUserId();
 
-      // Ensure table, barcode, and image_url columns exist idempotently
+      // Ensure table, user_id, barcode, and image_url columns exist idempotently
       try {
         await db.execAsync(`
           CREATE TABLE IF NOT EXISTS NutritionEntry (
             id TEXT PRIMARY KEY NOT NULL,
+            user_id TEXT,
             food_name TEXT NOT NULL,
             calories INTEGER NOT NULL,
             protein_g REAL NOT NULL,
@@ -190,6 +193,7 @@ export const BarcodeScannerScreen: React.FC = () => {
             image_url TEXT
           );
         `);
+        await ensureUserScopedColumns(db);
         await db.execAsync('ALTER TABLE NutritionEntry ADD COLUMN barcode TEXT;');
       } catch {}
       try {
@@ -216,10 +220,11 @@ export const BarcodeScannerScreen: React.FC = () => {
       try {
         await db.runAsync(
           `INSERT INTO NutritionEntry
-           (id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key, barcode, image_url)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, user_id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key, barcode, image_url)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
+            uid,
             foodName,
             cal,
             prot,
@@ -239,10 +244,11 @@ export const BarcodeScannerScreen: React.FC = () => {
         try {
           await db.runAsync(
             `INSERT INTO NutritionEntry
-             (id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key, barcode)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, user_id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key, barcode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               id,
+              uid,
               foodName,
               cal,
               prot,
@@ -259,10 +265,11 @@ export const BarcodeScannerScreen: React.FC = () => {
         } catch {
           await db.runAsync(
             `INSERT INTO NutritionEntry
-             (id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, user_id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               id,
+              uid,
               foodName,
               cal,
               prot,

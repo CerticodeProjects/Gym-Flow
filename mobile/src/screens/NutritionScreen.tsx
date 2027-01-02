@@ -21,6 +21,7 @@ import { playClickSound } from '../services/soundService';
 import { apiClient } from '../api/client';
 import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
+import { getActiveUserId, getPreferencesRowId, ensureUserScopedColumns } from '../db/userScope';
 import { useAuthStore } from '../store/authStore';
 import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
 import {
@@ -85,8 +86,9 @@ export const NutritionScreen: React.FC = () => {
   const [showManual, setShowManual] = useState(false);
   const [showBarcodeChoiceModal, setShowBarcodeChoiceModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
-  const [goalStep, setGoalStep] = useState<'select' | 'adjustment'>('select');
-  const [pendingGoal, setPendingGoal] = useState<'cut' | 'bulk'>('cut');
+  const [goalStep, setGoalStep] = useState<'select' | 'adjustment' | 'confirm'>('select');
+  const [pendingGoal, setPendingGoal] = useState<SimpleGoalKey>('cut');
+  const [pendingAdjustment, setPendingAdjustment] = useState<number>(0);
   const [showGoalSavedCheck, setShowGoalSavedCheck] = useState(false);
   const [savedGoalCalories, setSavedGoalCalories] = useState(DEFAULT_TARGET);
   const [manualMealType, setManualMealType] = useState<MealType>('Snacks');
@@ -164,10 +166,13 @@ export const NutritionScreen: React.FC = () => {
     }
     try {
       const db = await getDatabase();
+      const uid = getActiveUserId(user?.id);
+      const prefId = getPreferencesRowId(user?.id);
 
       await db.execAsync(`
         CREATE TABLE IF NOT EXISTS NutritionEntry (
           id TEXT PRIMARY KEY NOT NULL,
+          user_id TEXT,
           food_name TEXT NOT NULL,
           calories INTEGER NOT NULL,
           protein_g REAL NOT NULL,
@@ -182,6 +187,7 @@ export const NutritionScreen: React.FC = () => {
           image_url TEXT
         );
       `);
+      await ensureUserScopedColumns(db);
 
       try {
         await db.execAsync('ALTER TABLE NutritionEntry ADD COLUMN barcode TEXT;');
@@ -195,20 +201,22 @@ export const NutritionScreen: React.FC = () => {
         await db.runAsync(
           `UPDATE NutritionEntry
            SET image_url = 'https://images.openfoodfacts.org/images/products/880/107/311/4814/front_en.11.400.jpg'
-           WHERE (image_url IS NULL OR image_url = '')
-             AND (food_name LIKE '%Artificial Spicy Chicken%' OR food_name LIKE '%Buldak%' OR barcode = '8801073114814')`
+           WHERE user_id = ? AND (image_url IS NULL OR image_url = '')
+             AND (food_name LIKE '%Artificial Spicy Chicken%' OR food_name LIKE '%Buldak%' OR barcode = '8801073114814')`,
+          [uid]
         );
         await db.runAsync(
           `UPDATE NutritionEntry
            SET image_url = 'https://images.openfoodfacts.org/images/products/075/051/503/0206/front_en.3.400.jpg'
-           WHERE (image_url IS NULL OR image_url = '')
-             AND (food_name LIKE '%SkyFlakes%' OR food_name LIKE '%Sky flakes%')`
+           WHERE user_id = ? AND (image_url IS NULL OR image_url = '')
+             AND (food_name LIKE '%SkyFlakes%' OR food_name LIKE '%Sky flakes%')`,
+          [uid]
         );
       } catch {}
 
       const prefs = await db.getFirstAsync<{ daily_nutrition_target_calories: number | null; fitness_goal?: string | null }>(
         'SELECT daily_nutrition_target_calories, fitness_goal FROM Preferences WHERE id = ?',
-        ['default']
+        [prefId]
       );
 
       let activeTarget: number | null = null;
@@ -224,9 +232,10 @@ export const NutritionScreen: React.FC = () => {
         });
         activeTarget = calculated.targetCalories;
         try {
+          await db.runAsync(`INSERT OR IGNORE INTO Preferences (id) VALUES (?)`, [prefId]);
           await db.runAsync(
-            `UPDATE Preferences SET daily_nutrition_target_calories = ? WHERE id = 'default'`,
-            [calculated.targetCalories]
+            `UPDATE Preferences SET daily_nutrition_target_calories = ? WHERE id = ?`,
+            [calculated.targetCalories, prefId]
           );
         } catch {}
       } else if (isProfileComplete && prefs?.daily_nutrition_target_calories && prefs.daily_nutrition_target_calories > 0) {
@@ -240,8 +249,8 @@ export const NutritionScreen: React.FC = () => {
       const currentKey = localDateKey();
       const rows = await db.getAllAsync<NutritionEntryItem>(
         `SELECT id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, barcode, image_url
-         FROM NutritionEntry WHERE date_key = ? ORDER BY logged_at DESC`,
-        [currentKey]
+         FROM NutritionEntry WHERE user_id = ? AND date_key = ? ORDER BY logged_at DESC`,
+        [uid, currentKey]
       );
       setEntries(rows);
     } catch (err) {
@@ -317,7 +326,8 @@ export const NutritionScreen: React.FC = () => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const db = await getDatabase();
-      await db.runAsync('DELETE FROM NutritionEntry WHERE id = ?', [id]);
+      const uid = getActiveUserId(user?.id);
+      await db.runAsync('DELETE FROM NutritionEntry WHERE id = ? AND user_id = ?', [id, uid]);
       setEntries((prev) => prev.filter((e) => e.id !== id));
       await loadData();
     } catch (err) {
@@ -338,8 +348,9 @@ export const NutritionScreen: React.FC = () => {
           onPress: async () => {
             try {
               const db = await getDatabase();
+              const uid = getActiveUserId(user?.id);
               const currentKey = localDateKey();
-              await db.runAsync('DELETE FROM NutritionEntry WHERE date_key = ?', [currentKey]);
+              await db.runAsync('DELETE FROM NutritionEntry WHERE user_id = ? AND date_key = ?', [uid, currentKey]);
               setEntries([]);
               await loadData();
               try {
@@ -363,16 +374,19 @@ export const NutritionScreen: React.FC = () => {
     mealType: MealType;
   }) => {
     const db = await getDatabase();
+    await ensureUserScopedColumns(db);
+    const uid = getActiveUserId(user?.id);
     const id = Crypto.randomUUID();
     const now = new Date().toISOString();
     const currentKey = localDateKey();
 
     await db.runAsync(
       `INSERT INTO NutritionEntry
-       (id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, user_id, food_name, calories, protein_g, carbs_g, fat_g, serving_size, meal_type, source, logged_at, date_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
+        uid,
         entry.foodName,
         entry.calories,
         entry.protein,
@@ -420,9 +434,11 @@ export const NutritionScreen: React.FC = () => {
 
     try {
       const db = await getDatabase();
+      const prefId = getPreferencesRowId(user?.id);
+      await db.runAsync(`INSERT OR IGNORE INTO Preferences (id) VALUES (?)`, [prefId]);
       await db.runAsync(
-        `UPDATE Preferences SET fitness_goal = ?, daily_nutrition_target_calories = ? WHERE id = 'default'`,
-        [goalId, calculated.targetCalories]
+        `UPDATE Preferences SET fitness_goal = ?, daily_nutrition_target_calories = ? WHERE id = ?`,
+        [goalId, calculated.targetCalories, prefId]
       );
     } catch {}
 
@@ -598,17 +614,21 @@ export const NutritionScreen: React.FC = () => {
             <View style={styles.goalModalHandle} />
             <View style={styles.goalModalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {goalStep === 'adjustment' && (
+                {goalStep !== 'select' && (
                   <TouchableOpacity
                     onPress={() => {
                       playClickSound();
                       triggerHaptic();
-                      setGoalStep('select');
+                      if (goalStep === 'confirm') {
+                        setGoalStep(pendingGoal === 'maintain' ? 'select' : 'adjustment');
+                      } else {
+                        setGoalStep('select');
+                      }
                     }}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     activeOpacity={0.7}
                     accessibilityRole="button"
-                    accessibilityLabel="Back to goals"
+                    accessibilityLabel="Back"
                   >
                     <ChevronLeft size={22} color="#FFFFFF" strokeWidth={2.4} />
                   </TouchableOpacity>
@@ -616,9 +636,11 @@ export const NutritionScreen: React.FC = () => {
                 <Text style={styles.goalModalTitle}>
                   {goalStep === 'select'
                     ? 'Fitness Goal'
-                    : pendingGoal === 'cut'
-                    ? 'Cut Deficit'
-                    : 'Bulk Surplus'}
+                    : goalStep === 'adjustment'
+                    ? pendingGoal === 'cut'
+                      ? 'Cut Deficit'
+                      : 'Bulk Surplus'
+                    : 'Confirm Goal'}
                 </Text>
               </View>
               <TouchableOpacity
@@ -649,7 +671,9 @@ export const NutritionScreen: React.FC = () => {
                       playClickSound();
                       triggerHaptic();
                       if (option.id === 'maintain') {
-                        void handleSelectGoal('maintain', 0);
+                        setPendingGoal('maintain');
+                        setPendingAdjustment(0);
+                        setGoalStep('confirm');
                       } else {
                         setPendingGoal(option.id);
                         setGoalStep('adjustment');
@@ -669,7 +693,7 @@ export const NutritionScreen: React.FC = () => {
                   </TouchableOpacity>
                 );
               })
-            ) : (
+            ) : goalStep === 'adjustment' ? (
               [300, 500].map((amount) => {
                 const signed = pendingGoal === 'cut' ? -amount : amount;
                 const label = pendingGoal === 'cut' ? `-${amount} kcal` : `+${amount} kcal`;
@@ -686,7 +710,10 @@ export const NutritionScreen: React.FC = () => {
                     key={amount}
                     style={styles.goalOptionCard}
                     onPress={() => {
-                      void handleSelectGoal(pendingGoal, signed);
+                      playClickSound();
+                      triggerHaptic();
+                      setPendingAdjustment(signed);
+                      setGoalStep('confirm');
                     }}
                     activeOpacity={0.78}
                     accessibilityRole="button"
@@ -699,6 +726,63 @@ export const NutritionScreen: React.FC = () => {
                   </TouchableOpacity>
                 );
               })
+            ) : (
+              (() => {
+                const preview = calculateDailyCalorieTarget({
+                  weightKg: user?.weight_kg || 70,
+                  heightCm: user?.height_cm || 175,
+                  gender: user?.gender || 'male',
+                  birthdate: user?.birthdate,
+                  fitnessGoal: pendingGoal,
+                  calorieAdjustment: pendingAdjustment,
+                });
+                const goalLabel =
+                  pendingGoal === 'cut'
+                    ? `Cut (${pendingAdjustment} kcal)`
+                    : pendingGoal === 'bulk'
+                    ? `Bulk (+${pendingAdjustment} kcal)`
+                    : 'Maintain';
+                return (
+                  <View style={styles.goalConfirmWrap}>
+                    <Text style={styles.goalConfirmText}>
+                      Are you sure you want to change your fitness goal to{' '}
+                      <Text style={{ fontWeight: '700', color: '#FFFFFF' }}>{goalLabel}</Text>?
+                    </Text>
+                    <View style={styles.goalConfirmTargetBox}>
+                      <Text style={styles.goalConfirmTargetLabel}>New daily target</Text>
+                      <Text style={styles.goalConfirmTargetValue}>
+                        {preview.targetCalories.toLocaleString()} kcal
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.goalConfirmBtn}
+                      onPress={() => {
+                        void handleSelectGoal(pendingGoal, pendingAdjustment);
+                      }}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel="Confirm fitness goal change"
+                    >
+                      <Text style={styles.goalConfirmBtnText}>Confirm</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.goalCancelBtn}
+                      onPress={() => {
+                        playClickSound();
+                        setShowGoalModal(false);
+                        setGoalStep('select');
+                      }}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel="Cancel fitness goal change"
+                    >
+                      <Text style={styles.goalCancelBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })()
             )}
           </View>
         </View>
@@ -911,6 +995,61 @@ const styles = StyleSheet.create({
     color: '#4ADE80',
     letterSpacing: -0.3,
     fontFamily: APPLE_FONT_FAMILY,
+  },
+  goalConfirmWrap: {
+    paddingTop: 4,
+  },
+  goalConfirmText: {
+    fontSize: 15,
+    color: 'rgba(255, 255, 255, 0.78)',
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: 16,
+  },
+  goalConfirmTargetBox: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  goalConfirmTargetLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  goalConfirmTargetValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#4ADE80',
+    letterSpacing: -0.3,
+    fontFamily: APPLE_FONT_FAMILY,
+  },
+  goalConfirmBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  goalConfirmBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  goalCancelBtn: {
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalCancelBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
   content: {
     paddingHorizontal: 16,

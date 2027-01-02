@@ -79,6 +79,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_workout_id ON Session(workout_id);
 export const CREATE_PROGRESS_ENTRY_TABLE = `
 CREATE TABLE IF NOT EXISTS ProgressEntry (
   id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT,
   workout_id TEXT NOT NULL,
   workout_title TEXT,
   started_at TEXT,
@@ -98,6 +99,7 @@ CREATE INDEX IF NOT EXISTS idx_progress_workout_id ON ProgressEntry(workout_id);
 CREATE INDEX IF NOT EXISTS idx_progress_completed_at ON ProgressEntry(completed_at);
 CREATE INDEX IF NOT EXISTS idx_progress_sync_status ON ProgressEntry(sync_status);
 CREATE INDEX IF NOT EXISTS idx_progress_idempotency_key ON ProgressEntry(idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_progress_user_completed ON ProgressEntry(user_id, completed_at);
 `;
 
 export const CREATE_PREFERENCES_TABLE = `
@@ -150,15 +152,18 @@ CREATE INDEX IF NOT EXISTS idx_write_queue_priority ON WriteQueue(status, next_a
 export const CREATE_WATER_INTAKE_TABLE = `
 CREATE TABLE IF NOT EXISTS WaterIntakeEntry (
   id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT,
   amount_ml INTEGER NOT NULL,
   logged_at TEXT NOT NULL,
   date_key TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_water_user_date ON WaterIntakeEntry(user_id, date_key);
 `;
 
 export const CREATE_NUTRITION_TABLE = `
 CREATE TABLE IF NOT EXISTS NutritionEntry (
   id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT,
   food_name TEXT NOT NULL,
   calories INTEGER NOT NULL,
   protein_g REAL NOT NULL,
@@ -172,6 +177,7 @@ CREATE TABLE IF NOT EXISTS NutritionEntry (
   barcode TEXT,
   image_url TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_nutrition_user_date ON NutritionEntry(user_id, date_key);
 `;
 
 export const CREATE_CHAT_MESSAGE_TABLE = `

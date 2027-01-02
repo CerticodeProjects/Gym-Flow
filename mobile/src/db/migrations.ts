@@ -107,6 +107,27 @@ export const migrations: Migration[] = [
       await db.execAsync(CREATE_CUSTOM_WORKOUT_TABLE);
     },
   },
+  {
+    version: 9,
+    name: 'v9_add_user_id_to_records',
+    up: async (db: SQLiteDatabase) => {
+      const stmts = [
+        'ALTER TABLE ProgressEntry ADD COLUMN user_id TEXT;',
+        'ALTER TABLE WaterIntakeEntry ADD COLUMN user_id TEXT;',
+        'ALTER TABLE NutritionEntry ADD COLUMN user_id TEXT;',
+        'CREATE INDEX IF NOT EXISTS idx_progress_user_completed ON ProgressEntry(user_id, completed_at);',
+        'CREATE INDEX IF NOT EXISTS idx_water_user_date ON WaterIntakeEntry(user_id, date_key);',
+        'CREATE INDEX IF NOT EXISTS idx_nutrition_user_date ON NutritionEntry(user_id, date_key);',
+      ];
+      for (const sql of stmts) {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column or index may already exist
+        }
+      }
+    },
+  },
 ];
 
 /**
