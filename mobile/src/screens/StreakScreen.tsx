@@ -216,6 +216,7 @@ export const StreakScreen: React.FC<StreakScreenProps> = ({ navigation }) => {
       {/* Left-aligned Header matching ProgressScreen & CatalogScreen */}
       <View style={styles.headerRow}>
         <BackButton
+          color="#FFFFFF"
           onPress={handleBack}
           accessibilityLabel="Go back"
         />

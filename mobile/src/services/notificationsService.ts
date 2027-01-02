@@ -149,10 +149,23 @@ export async function requestNotificationPermission(
   }
 }
 
+export async function hasNotificationPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return true;
+  try {
+    const existing = await Notifications.getPermissionsAsync();
+    return existing.status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 export async function disableWorkoutReminders(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
+    if (Platform.OS === 'android') {
+      await Notifications.deleteNotificationChannelAsync(CHANNEL_ID);
+    }
   } catch {
     // Ignore cancel errors
   }

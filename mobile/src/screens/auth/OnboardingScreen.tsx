@@ -1292,25 +1292,18 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ route, navig
             {/* ============================================================ */}
             {currentStep === 8 && (
               <View style={styles.notifStepContainer}>
-                <View style={styles.notifIconCircle}>
-                  <Bell size={40} color="#FFFFFF" strokeWidth={2} />
-                </View>
+                <Bell
+                  size={56}
+                  color="#FFFFFF"
+                  strokeWidth={1.8}
+                  style={styles.notifBellIcon}
+                />
 
                 <StepTitleGroup
                   title="Allow notifications"
                   subtitle="Get daily workout reminders, streak alerts, and coaching nudges so you never miss a session."
                   stepKey={currentStep}
                 />
-
-                <View style={styles.notifPreviewCard}>
-                  <View style={styles.notifPreviewDot} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.notifPreviewTitle}>GymFlow · Daily Reminder</Text>
-                    <Text style={styles.notifPreviewBody}>
-                      Time to train! Open GymFlow and keep your streak alive.
-                    </Text>
-                  </View>
-                </View>
               </View>
             )}
 
@@ -1627,47 +1620,8 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 8,
   },
-  notifIconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  notifPreviewCard: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(28, 28, 30, 0.9)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 16,
-    padding: 16,
-    marginTop: 8,
-  },
-  notifPreviewDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#EC6B3D',
-  },
-  notifPreviewTitle: {
-    fontFamily: APPLE_FONT_FAMILY,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginBottom: 2,
-  },
-  notifPreviewBody: {
-    fontFamily: APPLE_FONT_FAMILY,
-    fontSize: 12.5,
-    color: 'rgba(255, 255, 255, 0.6)',
-    lineHeight: 17,
+  notifBellIcon: {
+    marginBottom: 8,
   },
   notifSkipBtn: {
     paddingVertical: 14,

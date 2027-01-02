@@ -27,15 +27,21 @@ export const MealsBreakdownCard: React.FC<MealsBreakdownCardProps> = ({
     setExpandedMeals((prev) => ({ ...prev, [meal]: !prev[meal] }));
   };
 
+  const loggedMeals = MEAL_TYPES.filter((meal) => mealBreakdown[meal]?.count > 0);
+
+  if (loggedMeals.length === 0) {
+    return null;
+  }
+
   return (
     <View>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeaderTitle}>MEALS TODAY</Text>
+        <Text style={styles.sectionHeaderTitle}>Meals Today</Text>
       </View>
       <View style={styles.insetGroupedCard}>
-        {MEAL_TYPES.map((meal, index) => {
+        {loggedMeals.map((meal, index) => {
           const data = mealBreakdown[meal];
-          const isLast = index === MEAL_TYPES.length - 1;
+          const isLast = index === loggedMeals.length - 1;
           const isExpanded = Boolean(expandedMeals[meal]);
           const latestTime =
             data.entries && data.entries.length > 0
@@ -150,10 +156,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionHeaderTitle: {
-    fontSize: 12.5,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
   },
   insetGroupedCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.05)',

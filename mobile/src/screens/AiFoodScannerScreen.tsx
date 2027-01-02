@@ -12,7 +12,7 @@ export const AiFoodScannerScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <BackButton onPress={() => navigation.goBack()} accessibilityLabel="Go back" />
+        <BackButton color="#FFFFFF" onPress={() => navigation.goBack()} accessibilityLabel="Go back" />
         <Text style={styles.headerTitle}>AI Food Scanner</Text>
         <View style={{ width: 24 }} />
       </View>
@@ -47,8 +47,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
   },
   headerTitle: {
     fontSize: typography.sizes.lg,

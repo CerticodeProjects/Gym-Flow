@@ -106,9 +106,7 @@ export const BarcodeChoiceModal: React.FC<BarcodeChoiceModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Camera"
             >
-              <View style={[styles.choiceIconBox, { backgroundColor: 'rgba(74, 222, 128, 0.14)' }]}>
-                <Camera color="#4ADE80" size={22} strokeWidth={2.2} />
-              </View>
+              <Camera color="#FFFFFF" size={22} strokeWidth={2.2} style={styles.choiceIcon} />
               <View style={styles.choiceTextContainer}>
                 <Text style={styles.choiceCardTitle}>Camera Scanner</Text>
                 <Text style={styles.choiceCardDesc}>
@@ -126,9 +124,7 @@ export const BarcodeChoiceModal: React.FC<BarcodeChoiceModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Upload Images"
             >
-              <View style={[styles.choiceIconBox, { backgroundColor: 'rgba(10, 132, 255, 0.12)' }]}>
-                <Image color="#0A84FF" size={22} strokeWidth={2.2} />
-              </View>
+              <Image color="#FFFFFF" size={22} strokeWidth={2.2} style={styles.choiceIcon} />
               <View style={styles.choiceTextContainer}>
                 <Text style={styles.choiceCardTitle}>Choose from Photos</Text>
                 <Text style={styles.choiceCardDesc}>
@@ -219,13 +215,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 14,
   },
-  choiceIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+  choiceIcon: {
+    marginRight: 14,
   },
   choiceTextContainer: {
     flex: 1,

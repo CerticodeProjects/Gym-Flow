@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,18 @@ import {
   ScrollView,
   Alert,
   Platform,
+  Modal,
+  Animated,
+  Easing,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import * as Crypto from 'expo-crypto';
+import { Target, X, Check, ChevronLeft } from '../components/icons';
 import { BackButton } from '../components/BackButton';
+import { playClickSound } from '../services/soundService';
+import { apiClient } from '../api/client';
 import { colors, typography, borderRadius } from '../theme';
 import { getDatabase } from '../db/connection';
 import { useAuthStore } from '../store/authStore';
@@ -37,6 +43,25 @@ function localDateKey(): string {
 
 const DEFAULT_TARGET = 2000;
 
+type SimpleGoalKey = 'cut' | 'maintain' | 'bulk';
+
+const FITNESS_GOAL_CHOICES: {
+  id: SimpleGoalKey;
+  title: string;
+  subtitle: string;
+}[] = [
+  { id: 'cut', title: 'Cut', subtitle: 'Lose fat & lean out' },
+  { id: 'maintain', title: 'Maintain', subtitle: 'Stay at your current weight' },
+  { id: 'bulk', title: 'Bulk', subtitle: 'Build muscle & gain strength' },
+];
+
+function normalizeGoalKey(goal?: string | null): SimpleGoalKey {
+  const g = (goal || '').toLowerCase();
+  if (g === 'cut' || g === 'cutting' || g === 'lose_fat') return 'cut';
+  if (g === 'bulk' || g === 'bulking' || g === 'build_muscle') return 'bulk';
+  return 'maintain';
+}
+
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
   ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
   : 'Manrope-Regular';
@@ -44,6 +69,7 @@ const APPLE_FONT_FAMILY = Platform.OS === 'web'
 export const NutritionScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
   const user = useAuthStore((state) => state.user);
   const isProfileComplete = Boolean(
     user?.is_profile_completed &&
@@ -58,7 +84,67 @@ export const NutritionScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showManual, setShowManual] = useState(false);
   const [showBarcodeChoiceModal, setShowBarcodeChoiceModal] = useState(false);
+  const [showGoalModal, setShowGoalModal] = useState(false);
+  const [goalStep, setGoalStep] = useState<'select' | 'adjustment'>('select');
+  const [pendingGoal, setPendingGoal] = useState<'cut' | 'bulk'>('cut');
+  const [showGoalSavedCheck, setShowGoalSavedCheck] = useState(false);
+  const [savedGoalCalories, setSavedGoalCalories] = useState(DEFAULT_TARGET);
   const [manualMealType, setManualMealType] = useState<MealType>('Snacks');
+
+  const goalCheckOpacity = useRef(new Animated.Value(0)).current;
+  const goalCheckRingScale = useRef(new Animated.Value(0.72)).current;
+  const goalCheckIconScale = useRef(new Animated.Value(0)).current;
+
+  const triggerGoalUpdatedAnimation = useCallback((newCalories: number) => {
+    setSavedGoalCalories(newCalories);
+    setShowGoalSavedCheck(true);
+    goalCheckOpacity.setValue(0);
+    goalCheckRingScale.setValue(0.72);
+    goalCheckIconScale.setValue(0);
+
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(goalCheckOpacity, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(goalCheckRingScale, {
+          toValue: 1,
+          friction: 7,
+          tension: 140,
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(90),
+          Animated.spring(goalCheckIconScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 190,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+      Animated.delay(1460),
+      Animated.parallel([
+        Animated.timing(goalCheckOpacity, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(goalCheckRingScale, {
+          toValue: 1.06,
+          duration: 300,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start(() => {
+      setShowGoalSavedCheck(false);
+    });
+  }, [goalCheckOpacity, goalCheckRingScale, goalCheckIconScale]);
 
   const triggerHaptic = (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
     try {
@@ -183,25 +269,23 @@ export const NutritionScreen: React.FC = () => {
   const caloriesPct = Math.min((totalCalories / dailyTarget) * 100, 100);
 
   const macroGoals = useMemo(() => {
-    if (user?.weight_kg && user?.height_cm) {
-      const calculated = calculateDailyCalorieTarget({
-        weightKg: user.weight_kg,
-        heightCm: user.height_cm,
-        gender: user.gender || 'male',
-        birthdate: user.birthdate,
-        fitnessGoal: user.fitness_goal || 'build_muscle',
-      });
-      return calculated.macros;
+    const safeWeight = Math.max(30, Math.min(300, user?.weight_kg || 70));
+    const normalizedGoal = (user?.fitness_goal || 'build_muscle').toLowerCase();
+    let proteinPerKg = 2.0;
+    if (normalizedGoal === 'lose_fat' || normalizedGoal === 'cutting' || normalizedGoal === 'cut') {
+      proteinPerKg = 2.2;
+    } else if (normalizedGoal === 'health') {
+      proteinPerKg = 1.8;
     }
-    const pGrams = Math.round((dailyTarget * 0.3) / 4);
-    const fGrams = Math.round((dailyTarget * 0.25) / 9);
-    const cGrams = Math.max(0, Math.round((dailyTarget - pGrams * 4 - fGrams * 9) / 4));
+    const proteinGrams = Math.round(safeWeight * proteinPerKg);
+    const fatGrams = Math.round((dailyTarget * 0.25) / 9);
+    const carbsGrams = Math.max(0, Math.round((dailyTarget - proteinGrams * 4 - fatGrams * 9) / 4));
     return {
-      proteinGrams: pGrams || 150,
-      carbsGrams: cGrams || 295,
-      fatGrams: fGrams || 66,
+      proteinGrams: proteinGrams || 150,
+      carbsGrams: carbsGrams || 295,
+      fatGrams: fatGrams || 66,
     };
-  }, [user?.weight_kg, user?.height_cm, user?.gender, user?.birthdate, user?.fitness_goal, dailyTarget]);
+  }, [user?.weight_kg, user?.fitness_goal, dailyTarget]);
 
   const proteinPct = Math.round((totalProtein / (macroGoals.proteinGrams || 1)) * 100);
   const carbsPct = Math.round((totalCarbs / (macroGoals.carbsGrams || 1)) * 100);
@@ -308,6 +392,53 @@ export const NutritionScreen: React.FC = () => {
     await loadData();
   };
 
+  const activeGoalKey = normalizeGoalKey(user?.fitness_goal);
+
+  const handleSelectGoal = async (goalId: SimpleGoalKey, calorieAdjustment: number) => {
+    playClickSound();
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
+    setShowGoalModal(false);
+    setGoalStep('select');
+
+    const calculated = calculateDailyCalorieTarget({
+      weightKg: user?.weight_kg || 70,
+      heightCm: user?.height_cm || 175,
+      gender: user?.gender || 'male',
+      birthdate: user?.birthdate,
+      fitnessGoal: goalId,
+      calorieAdjustment,
+    });
+
+    setDailyTarget(calculated.targetCalories);
+
+    try {
+      await useAuthStore.getState().updateUser({
+        fitness_goal: goalId,
+        daily_calorie_target: calculated.targetCalories,
+      });
+    } catch {}
+
+    try {
+      const db = await getDatabase();
+      await db.runAsync(
+        `UPDATE Preferences SET fitness_goal = ?, daily_nutrition_target_calories = ? WHERE id = 'default'`,
+        [goalId, calculated.targetCalories]
+      );
+    } catch {}
+
+    apiClient
+      .patch('/api/v1/member/profile', {
+        fitness_goal: goalId,
+        daily_calorie_target: calculated.targetCalories,
+      })
+      .catch(() => {});
+
+    try {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {}
+    triggerGoalUpdatedAnimation(calculated.targetCalories);
+  };
+
   const handleGoBack = () => {
     triggerHaptic();
     if (navigation?.canGoBack && navigation.canGoBack()) {
@@ -333,14 +464,30 @@ export const NutritionScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header: Back Button & Title on the Same Row */}
-      <View style={styles.headerRow}>
-        <BackButton
-          color="#FFFFFF"
-          onPress={handleGoBack}
-          accessibilityLabel="Go back to Dashboard"
-        />
-        <Text style={styles.headerTitle}>Nutrition</Text>
+      {/* Header: Back Button, Title & Fitness Goal Button on the Right */}
+      <View style={[styles.headerRow, { justifyContent: 'space-between' }]}>
+        <View style={styles.headerLeftGroup}>
+          <BackButton
+            color="#FFFFFF"
+            onPress={handleGoBack}
+            accessibilityLabel="Go back to Dashboard"
+          />
+          <Text style={styles.headerTitle}>Nutrition</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.goalHeaderBtn}
+          onPress={() => {
+            playClickSound();
+            triggerHaptic();
+            setGoalStep('select');
+            setShowGoalModal(true);
+          }}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Change fitness goal"
+        >
+          <Target size={19} color="#FFFFFF" strokeWidth={2} />
+        </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -422,6 +569,182 @@ export const NutritionScreen: React.FC = () => {
           });
         }}
       />
+
+      {/* Change Fitness Goal Modal */}
+      <Modal
+        visible={showGoalModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setShowGoalModal(false);
+          setGoalStep('select');
+        }}
+      >
+        <View style={styles.goalModalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => {
+              setShowGoalModal(false);
+              setGoalStep('select');
+            }}
+          />
+          <View
+            style={[
+              styles.goalModalSheet,
+              { paddingBottom: Math.max(insets.bottom, 20) + 16 },
+            ]}
+          >
+            <View style={styles.goalModalHandle} />
+            <View style={styles.goalModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {goalStep === 'adjustment' && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      playClickSound();
+                      triggerHaptic();
+                      setGoalStep('select');
+                    }}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to goals"
+                  >
+                    <ChevronLeft size={22} color="#FFFFFF" strokeWidth={2.4} />
+                  </TouchableOpacity>
+                )}
+                <Text style={styles.goalModalTitle}>
+                  {goalStep === 'select'
+                    ? 'Fitness Goal'
+                    : pendingGoal === 'cut'
+                    ? 'Cut Deficit'
+                    : 'Bulk Surplus'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowGoalModal(false);
+                  setGoalStep('select');
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Close fitness goal modal"
+              >
+                <X size={20} color="#FFFFFF" strokeWidth={2.2} />
+              </TouchableOpacity>
+            </View>
+
+            {goalStep === 'select' ? (
+              FITNESS_GOAL_CHOICES.map((option) => {
+                const isActive = activeGoalKey === option.id;
+                return (
+                  <TouchableOpacity
+                    key={option.id}
+                    style={[
+                      styles.goalOptionCard,
+                      isActive && styles.goalOptionCardActive,
+                    ]}
+                    onPress={() => {
+                      playClickSound();
+                      triggerHaptic();
+                      if (option.id === 'maintain') {
+                        void handleSelectGoal('maintain', 0);
+                      } else {
+                        setPendingGoal(option.id);
+                        setGoalStep('adjustment');
+                      }
+                    }}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Set fitness goal to ${option.title}`}
+                  >
+                    <View style={styles.goalOptionTextCol}>
+                      <Text style={styles.goalOptionTitle}>{option.title}</Text>
+                      <Text style={styles.goalOptionSubtitle}>{option.subtitle}</Text>
+                    </View>
+                    {isActive && (
+                      <Check size={18} color="#4ADE80" strokeWidth={2.6} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              [300, 500].map((amount) => {
+                const signed = pendingGoal === 'cut' ? -amount : amount;
+                const label = pendingGoal === 'cut' ? `-${amount} kcal` : `+${amount} kcal`;
+                const subtitle =
+                  pendingGoal === 'cut'
+                    ? amount === 300
+                      ? 'Steady, sustainable fat loss'
+                      : 'Faster fat loss pace'
+                    : amount === 300
+                    ? 'Lean, steady muscle gain'
+                    : 'Faster mass & strength gain';
+                return (
+                  <TouchableOpacity
+                    key={amount}
+                    style={styles.goalOptionCard}
+                    onPress={() => {
+                      void handleSelectGoal(pendingGoal, signed);
+                    }}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pendingGoal} ${label}`}
+                  >
+                    <View style={styles.goalOptionTextCol}>
+                      <Text style={styles.goalOptionTitle}>{label}</Text>
+                      <Text style={styles.goalOptionSubtitle}>{subtitle}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Full-Screen Light-Blur Goal Updated Check Animation (Center, Green, ~2s) */}
+      <Modal
+        visible={showGoalSavedCheck}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => {}}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.goalCheckOverlay,
+            {
+              opacity: goalCheckOpacity,
+            },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.goalCheckContent,
+              {
+                transform: [{ scale: goalCheckRingScale }],
+              },
+            ]}
+          >
+            <View style={styles.goalCheckBorderRing}>
+              <Animated.View
+                style={{
+                  transform: [{ scale: goalCheckIconScale }],
+                }}
+              >
+                <Check size={48} color="#4ADE80" strokeWidth={3.2} />
+              </Animated.View>
+            </View>
+            <Text style={styles.goalCheckTitle}>Successfully changed</Text>
+            <Text style={styles.goalCheckCalories}>
+              {savedGoalCalories.toLocaleString()} kcal
+            </Text>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -454,6 +777,139 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.2,
     color: '#FFFFFF',
+    fontFamily: APPLE_FONT_FAMILY,
+  },
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  goalHeaderBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#141414',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  goalModalSheet: {
+    backgroundColor: Platform.OS === 'web' ? 'rgba(22, 22, 28, 0.9)' : 'rgba(24, 24, 30, 0.98)',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  goalModalHandle: {
+    width: 36,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  goalModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  goalModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    fontFamily: APPLE_FONT_FAMILY,
+  },
+  goalOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    paddingVertical: 15,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  goalOptionCardActive: {
+    borderColor: '#4ADE80',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  goalOptionTextCol: {
+    flex: 1,
+    marginRight: 12,
+  },
+  goalOptionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  goalOptionSubtitle: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.52)',
+    marginTop: 2,
+  },
+  goalOptionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  goalOptionKcal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  goalCheckOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(10px)',
+          WebkitBackdropFilter: 'blur(10px)',
+        } as any)
+      : {}),
+  },
+  goalCheckContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalCheckBorderRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 3.5,
+    borderColor: '#4ADE80',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalCheckTitle: {
+    marginTop: 14,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    fontFamily: APPLE_FONT_FAMILY,
+  },
+  goalCheckCalories: {
+    marginTop: 4,
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#4ADE80',
+    letterSpacing: -0.3,
     fontFamily: APPLE_FONT_FAMILY,
   },
   content: {

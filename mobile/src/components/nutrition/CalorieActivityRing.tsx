@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { PercentRing } from '../PercentRing';
 
 interface CalorieActivityRingProps {
@@ -55,24 +55,9 @@ export const CalorieActivityRing: React.FC<CalorieActivityRingProps> = ({
 
 const styles = StyleSheet.create({
   heroCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    paddingVertical: 20,
-    paddingHorizontal: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     marginBottom: 16,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 3,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(20px) saturate(180%)',
-          WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-        } as any)
-      : {}),
   },
   ringContainer: {
     alignItems: 'center',

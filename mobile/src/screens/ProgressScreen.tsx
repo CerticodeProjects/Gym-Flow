@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,9 @@ import {
   RefreshControl,
   Dimensions,
   Platform,
+  Animated,
+  Easing,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -43,6 +46,7 @@ import { getDatabase } from '../db/connection';
 import { GlideSelect } from '../components/GlideSelect';
 import { useAuthStore } from '../store/authStore';
 import { calculateDailyCalorieTarget } from '../utils/nutritionCalculator';
+import { playClickSound } from '../services/soundService';
 import type { ProgressHistoryResponse } from '../types';
 
 const APPLE_FONT_FAMILY = Platform.OS === 'web'
@@ -464,12 +468,75 @@ export const ProgressScreen: React.FC = () => {
     loadData(true);
   };
 
+  const [segmentTrackWidth, setSegmentTrackWidth] = useState(0);
+  const tabSlideAnim = useRef(new Animated.Value(0)).current;
+  const contentFadeAnim = useRef(new Animated.Value(1)).current;
+  const contentShiftAnim = useRef(new Animated.Value(0)).current;
+  const readoutFadeAnim = useRef(new Animated.Value(1)).current;
+  const readoutShiftYAnim = useRef(new Animated.Value(0)).current;
+  const ringOpacityAnim = useRef(new Animated.Value(0)).current;
+  const ringXAnim = useRef(new Animated.Value(0)).current;
+  const ringYAnim = useRef(new Animated.Value(0)).current;
+  const ringHeightAnim = useRef(new Animated.Value(0)).current;
+  const hasRingBeenPlacedRef = useRef(false);
+
+  const animateReadoutSwap = useCallback(() => {
+    readoutFadeAnim.setValue(0.15);
+    readoutShiftYAnim.setValue(8);
+    Animated.parallel([
+      Animated.timing(readoutFadeAnim, {
+        toValue: 1,
+        duration: 210,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(readoutShiftYAnim, {
+        toValue: 0,
+        damping: 20,
+        stiffness: 260,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [readoutFadeAnim, readoutShiftYAnim]);
+
+  useEffect(() => {
+    const idx = METRIC_TABS.findIndex((t) => t.id === activeMetric);
+    Animated.spring(tabSlideAnim, {
+      toValue: Math.max(0, idx),
+      damping: 22,
+      stiffness: 260,
+      mass: 0.85,
+      useNativeDriver: true,
+    }).start();
+  }, [activeMetric, tabSlideAnim]);
+
   const handleMetricSelect = (metric: MetricType) => {
+    if (metric === activeMetric) return;
+    const prevIdx = METRIC_TABS.findIndex((t) => t.id === activeMetric);
+    const nextIdx = METRIC_TABS.findIndex((t) => t.id === metric);
+    const dir = nextIdx >= prevIdx ? 1 : -1;
     try {
       Haptics.selectionAsync();
     } catch {}
     setActiveMetric(metric);
     setSelectedBarIndex(null);
+
+    contentFadeAnim.setValue(0.25);
+    contentShiftAnim.setValue(dir * 16);
+    Animated.parallel([
+      Animated.timing(contentFadeAnim, {
+        toValue: 1,
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(contentShiftAnim, {
+        toValue: 0,
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
   };
 
   const handlePeriodSelect = (period: PeriodType) => {
@@ -519,12 +586,12 @@ export const ProgressScreen: React.FC = () => {
     }
   }, [activeMetric, workoutSubMetric, workoutData, nutritionData, waterData]);
 
-  // Chart Dimensions & Geometry
+  // Chart Dimensions & Geometry (full width directly on main background)
   const screenWidth = Dimensions.get('window').width;
-  const chartWidth = Math.max(screenWidth - 32 - 32, 280);
-  const chartHeight = 175;
-  const paddingBottom = 26;
-  const paddingTop = 22;
+  const chartWidth = Math.max(screenWidth - 36, 280);
+  const chartHeight = 195;
+  const paddingBottom = 28;
+  const paddingTop = 26;
   const usableHeight = chartHeight - paddingBottom - paddingTop;
 
   const series = activeConfig.series;
@@ -537,6 +604,82 @@ export const ProgressScreen: React.FC = () => {
   const barWidth = selectedPeriod === '7d' ? 18 : selectedPeriod === '30d' ? 6 : 2.5;
 
   const selectedPoint = selectedBarIndex !== null && series[selectedBarIndex] ? series[selectedBarIndex] : null;
+
+  // Smoothly animate the white selection ring gliding between bars
+  useEffect(() => {
+    if (selectedBarIndex === null || !series[selectedBarIndex]) {
+      hasRingBeenPlacedRef.current = false;
+      Animated.timing(ringOpacityAnim, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: false,
+      }).start();
+      return;
+    }
+
+    const item = series[selectedBarIndex]!;
+    const barHeight = Math.max((item.value / maxVal) * usableHeight, barWidth);
+    const actualH = item.value > 0 ? barHeight + 3 : 6.5;
+    const targetX = selectedBarIndex * stepX + (stepX - barWidth) / 2 - 1.5;
+    const targetY =
+      (item.value > 0
+        ? paddingTop + usableHeight - barHeight
+        : paddingTop + usableHeight - 3.5) - 1.5;
+
+    if (!hasRingBeenPlacedRef.current) {
+      hasRingBeenPlacedRef.current = true;
+      ringXAnim.setValue(targetX);
+      ringYAnim.setValue(targetY);
+      ringHeightAnim.setValue(actualH);
+      Animated.timing(ringOpacityAnim, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    } else {
+      Animated.parallel([
+        Animated.spring(ringXAnim, {
+          toValue: targetX,
+          damping: 22,
+          stiffness: 280,
+          mass: 0.75,
+          useNativeDriver: false,
+        }),
+        Animated.spring(ringYAnim, {
+          toValue: targetY,
+          damping: 22,
+          stiffness: 280,
+          mass: 0.75,
+          useNativeDriver: false,
+        }),
+        Animated.spring(ringHeightAnim, {
+          toValue: actualH,
+          damping: 22,
+          stiffness: 280,
+          mass: 0.75,
+          useNativeDriver: false,
+        }),
+        Animated.timing(ringOpacityAnim, {
+          toValue: 1,
+          duration: 140,
+          useNativeDriver: false,
+        }),
+      ]).start();
+    }
+  }, [
+    selectedBarIndex,
+    series,
+    maxVal,
+    usableHeight,
+    barWidth,
+    stepX,
+    paddingTop,
+    ringXAnim,
+    ringYAnim,
+    ringHeightAnim,
+    ringOpacityAnim,
+  ]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -552,7 +695,16 @@ export const ProgressScreen: React.FC = () => {
           />
         }
       >
-        {/* Header: Back Button & Title on the Same Row */}
+        {/* Header: Back Button, Title, and Demo Data Toggle */}
+        <Pressable
+          style={styles.backgroundTapArea}
+          onPress={() => {
+            if (selectedBarIndex !== null) {
+              setSelectedBarIndex(null);
+              animateReadoutSwap();
+            }
+          }}
+        >
         <View style={styles.headerRow}>
           <BackButton
             color="#FFFFFF"
@@ -562,17 +714,41 @@ export const ProgressScreen: React.FC = () => {
           <Text style={styles.headerTitle}>Progress</Text>
         </View>
 
-        {/* Primary Metric Filter Segmented Control */}
-        <View style={styles.metricSegmentedRow}>
+        {/* Primary Metric Filter Segmented Control with Smooth Sliding Pill */}
+        <View
+          style={styles.metricSegmentedRow}
+          onLayout={(e) => setSegmentTrackWidth(e.nativeEvent.layout.width)}
+        >
+          {segmentTrackWidth > 0 && (() => {
+            const innerWidth = segmentTrackWidth - 6; // minus horizontal padding (3 + 3)
+            const pillWidth = innerWidth / METRIC_TABS.length;
+            const translateX = tabSlideAnim.interpolate({
+              inputRange: [0, 1, 2],
+              outputRange: [0, pillWidth, pillWidth * 2],
+            });
+            return (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.metricSlidingIndicator,
+                  {
+                    width: pillWidth,
+                    transform: [{ translateX }],
+                  },
+                ]}
+              />
+            );
+          })()}
+
           {METRIC_TABS.map((tab) => {
             const isSelected = activeMetric === tab.id;
             const Icon = tab.icon;
             return (
               <TouchableOpacity
                 key={tab.id}
-                style={[styles.metricSegmentPill, isSelected && styles.metricSegmentPillActive]}
+                style={styles.metricSegmentPill}
                 onPress={() => handleMetricSelect(tab.id)}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${tab.label} metric tab`}
@@ -639,23 +815,49 @@ export const ProgressScreen: React.FC = () => {
           </View>
         ) : (
           <>
-            {/* Apple Health Dynamic Interactive Graph Card */}
-            <View style={styles.chartCard}>
-              <View style={styles.chartCardHeader}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
+            {/* Analytics laid directly on the main background (no card box) */}
+            <Animated.View
+              style={[
+                styles.chartSection,
+                {
+                  opacity: contentFadeAnim,
+                  transform: [{ translateX: contentShiftAnim }],
+                },
+              ]}
+            >
+              <Animated.View
+                style={[
+                  styles.chartCardHeader,
+                  {
+                    opacity: readoutFadeAnim,
+                    transform: [{ translateY: readoutShiftYAnim }],
+                  },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
                   <View style={styles.chartOverlineRow}>
-                    <Text style={styles.chartCardOverline} numberOfLines={1}>
+                    <Text style={styles.chartCardOverline}>
                       {selectedPoint
                         ? new Date(selectedPoint.dateKey).toLocaleDateString(undefined, {
-                            weekday: 'short',
+                            weekday: 'long',
                             month: 'short',
                             day: 'numeric',
-                          }).toUpperCase()
-                        : `${activeConfig.title.toUpperCase()} • DAILY AVERAGE`}
+                          })
+                        : activeMetric === 'workout'
+                        ? workoutSubMetric === 'duration'
+                          ? 'Your average workout time'
+                          : 'Your average burn per day'
+                        : activeMetric === 'nutrition'
+                        ? 'Your average eaten per day'
+                        : 'Your average water per day'}
                     </Text>
                     {selectedPoint && (
                       <TouchableOpacity
-                        onPress={() => setSelectedBarIndex(null)}
+                        onPress={() => {
+                          playClickSound();
+                          setSelectedBarIndex(null);
+                          animateReadoutSwap();
+                        }}
                         style={styles.clearSelectionBtn}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         accessibilityLabel="Clear selection"
@@ -668,41 +870,43 @@ export const ProgressScreen: React.FC = () => {
                   <View style={styles.chartValueRow}>
                     <Text style={styles.chartCardBigVal}>
                       {selectedPoint
-                        ? selectedPoint.value.toLocaleString()
+                        ? activeMetric === 'water'
+                          ? (selectedPoint.value / 1000).toFixed(1)
+                          : selectedPoint.value.toLocaleString()
                         : activeMetric === 'workout'
-                        ? workoutData.dailyAvgCalories.toLocaleString()
+                        ? workoutSubMetric === 'duration'
+                          ? Math.round(workoutData.totalDurationMin / Math.max(series.length, 1)).toLocaleString()
+                          : workoutData.dailyAvgCalories.toLocaleString()
                         : activeMetric === 'nutrition'
                         ? nutritionData.dailyAvgCalories.toLocaleString()
                         : (waterData.dailyAvgMl / 1000).toFixed(1)}
                     </Text>
                     <Text style={styles.chartCardUnit}>
-                      {selectedPoint
-                        ? activeConfig.unit
-                        : activeMetric === 'water'
-                        ? 'L/day'
-                        : `${activeConfig.unit}/day`}
+                      {activeMetric === 'water'
+                        ? selectedPoint
+                          ? 'L'
+                          : 'L a day'
+                        : activeMetric === 'workout' && workoutSubMetric === 'duration'
+                        ? selectedPoint
+                          ? 'min'
+                          : 'min a day'
+                        : selectedPoint
+                        ? 'calories'
+                        : 'calories a day'}
                     </Text>
                   </View>
 
-                  <Text style={styles.chartCardSubtext} numberOfLines={1}>
+                  <Text style={styles.chartCardSubtext}>
                     {selectedPoint
-                      ? `${Math.round((selectedPoint.value / (selectedPoint.goal || 1)) * 100)}% of daily target (${selectedPoint.goal.toLocaleString()} ${activeConfig.unit})`
-                      : `Daily goal: ${activeConfig.goalLabel}`}
-                  </Text>
-                </View>
-
-                {/* Target Capsule Pill Badge */}
-                <View style={styles.targetBadge}>
-                  <Target size={13} color={activeConfig.colorStart} strokeWidth={2.4} />
-                  <Text style={styles.targetBadgeText}>
-                    {activeMetric === 'workout'
-                      ? `${activeConfig.goalLabel}`
+                      ? `That’s ${Math.round((selectedPoint.value / (selectedPoint.goal || 1)) * 100)}% of your daily goal`
+                      : activeMetric === 'water'
+                      ? `Daily goal: ${(waterData.dailyGoalMl / 1000).toFixed(1)} L`
                       : activeMetric === 'nutrition'
-                      ? `${nutritionData.targetCalories.toLocaleString()} kcal`
-                      : `${(waterData.dailyGoalMl / 1000).toFixed(1)} L`}
+                      ? `Daily goal: ${nutritionData.targetCalories.toLocaleString()} calories`
+                      : `Daily goal: ${activeConfig.goalLabel.replace('/day', '').replace('kcal', 'calories')}`}
                   </Text>
                 </View>
-              </View>
+              </Animated.View>
 
               {/* Svg Interactive Graph */}
               <View style={styles.svgContainer}>
@@ -727,15 +931,14 @@ export const ProgressScreen: React.FC = () => {
                         strokeDasharray="4, 4"
                       />
                       <SvgText
-                        x={chartWidth - 4}
-                        y={paddingTop + usableHeight - (maxGoal / maxVal) * usableHeight - 4}
-                        fill="rgba(255, 255, 255, 0.35)"
-                        fontSize="9"
-                        fontWeight="700"
-                        letterSpacing="0.5"
+                        x={chartWidth - 2}
+                        y={paddingTop + usableHeight - (maxGoal / maxVal) * usableHeight - 6}
+                        fill="rgba(255, 255, 255, 0.45)"
+                        fontSize="11"
+                        fontWeight="600"
                         textAnchor="end"
                       >
-                        TARGET
+                        Goal
                       </SvgText>
                     </>
                   )}
@@ -791,21 +994,6 @@ export const ProgressScreen: React.FC = () => {
                           />
                         )}
 
-                        {/* Selected Indicator Ring */}
-                        {isSelected && (
-                          <Rect
-                            x={x - 1.5}
-                            y={(item.value > 0 ? y : paddingTop + usableHeight - 3.5) - 1.5}
-                            width={barWidth + 3}
-                            height={(item.value > 0 ? barHeight : 3.5) + 3}
-                            rx={(barWidth + 3) / 2}
-                            ry={(barWidth + 3) / 2}
-                            fill="none"
-                            stroke="#FFFFFF"
-                            strokeWidth={1.5}
-                          />
-                        )}
-
                         {/* X-Axis Day Label */}
                         {shouldRenderLabel && (
                           <SvgText
@@ -824,6 +1012,30 @@ export const ProgressScreen: React.FC = () => {
                   })}
                 </Svg>
 
+                {/* Animated Sliding White Selection Ring */}
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    width: chartWidth,
+                    height: chartHeight,
+                  }}
+                >
+                  <Animated.View
+                    style={{
+                      position: 'absolute',
+                      left: ringXAnim,
+                      top: ringYAnim,
+                      width: barWidth + 3,
+                      height: ringHeightAnim,
+                      borderRadius: (barWidth + 3) / 2,
+                      borderWidth: 1.5,
+                      borderColor: '#FFFFFF',
+                      opacity: ringOpacityAnim,
+                    }}
+                  />
+                </View>
+
                 {/* Transparent Full-Height Touch Overlays for Native Haptic Taps */}
                 <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
                   <View style={{ flexDirection: 'row', width: chartWidth, height: chartHeight }}>
@@ -832,10 +1044,12 @@ export const ProgressScreen: React.FC = () => {
                         key={`touch-${item.dateKey}`}
                         style={{ flex: 1, height: chartHeight }}
                         onPress={() => {
+                          playClickSound();
                           try {
                             Haptics.selectionAsync();
                           } catch {}
                           setSelectedBarIndex(index === selectedBarIndex ? null : index);
+                          animateReadoutSwap();
                         }}
                         activeOpacity={0.7}
                         hitSlop={{ top: 10, bottom: 10, left: 2, right: 2 }}
@@ -846,103 +1060,27 @@ export const ProgressScreen: React.FC = () => {
                   </View>
                 </View>
               </View>
-            </View>
 
-            {/* Primary Metrics: 2-Card Balanced Grid */}
-            <View style={styles.metricsTwoColRow}>
-              {/* Card 1: Total Volume */}
-              <View style={styles.metricBigCard}>
-                <View style={styles.metricCardHeader}>
-                  <View style={[styles.metricIconWrap, { backgroundColor: `${activeConfig.colorStart}1A` }]}>
-                    {activeMetric === 'workout' ? (
-                      <Flame size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
-                    ) : activeMetric === 'nutrition' ? (
-                      <Salad size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
-                    ) : (
-                      <Droplets size={15} color={activeConfig.colorStart} strokeWidth={2.4} />
-                    )}
-                  </View>
-                  <Text style={styles.metricCardTitle}>
-                    {activeMetric === 'workout'
-                      ? 'TOTAL BURN'
-                      : activeMetric === 'nutrition'
-                      ? 'TOTAL INTAKE'
-                      : 'TOTAL WATER'}
-                  </Text>
-                </View>
-
-                <Text style={styles.metricCardValue}>
-                  {activeMetric === 'workout'
-                    ? `${workoutData.totalCalories.toLocaleString()} kcal`
-                    : activeMetric === 'nutrition'
-                    ? `${nutritionData.totalCalories >= 1000 ? (nutritionData.totalCalories / 1000).toFixed(1) + 'k' : nutritionData.totalCalories} kcal`
-                    : `${(waterData.totalMl / 1000).toFixed(1)} L`}
-                </Text>
-
-                <Text style={styles.metricCardSubtitle}>
-                  {activeMetric === 'workout'
-                    ? `${workoutData.totalCount} completed sessions`
-                    : activeMetric === 'nutrition'
-                    ? `${nutritionData.recentLogs.length} logged meals`
-                    : `${waterData.recentLogs.length} hydration logs`}
-                </Text>
-              </View>
-
-              {/* Card 2: Goal Consistency */}
-              <View style={styles.metricBigCard}>
-                <View style={styles.metricCardHeader}>
-                  <View style={[styles.metricIconWrap, { backgroundColor: 'rgba(48, 209, 88, 0.14)' }]}>
-                    <CheckCircle2 size={15} color="#30D158" strokeWidth={2.4} />
-                  </View>
-                  <Text style={styles.metricCardTitle}>GOAL HIT</Text>
-                </View>
-
-                <Text style={styles.metricCardValue}>
-                  {activeMetric === 'workout'
-                    ? `${workoutData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`
-                    : activeMetric === 'nutrition'
-                    ? `${nutritionData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`
-                    : `${waterData.goalMetDays} / ${selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90}d`}
-                </Text>
-
-                <Text style={styles.metricCardSubtitle}>
-                  {Math.round(
-                    ((activeMetric === 'workout'
-                      ? workoutData.goalMetDays
-                      : activeMetric === 'nutrition'
-                      ? nutritionData.goalMetDays
-                      : waterData.goalMetDays) /
-                      (selectedPeriod === '7d' ? 7 : selectedPeriod === '30d' ? 30 : 90)) *
-                      100
-                  )}% adherence rate
-                </Text>
-              </View>
-            </View>
-
-            {/* Apple Trend Insights Card */}
-            <View style={styles.trendInsightCard}>
-              <View style={styles.trendInsightHeader}>
-                <View style={styles.trendInsightIconWrap}>
-                  <Sparkles size={15} color="#A28BEA" strokeWidth={2.4} />
-                </View>
-                <Text style={styles.trendInsightTitle}>Activity Insights</Text>
-              </View>
-              <Text style={styles.trendInsightBody}>
-                {activeMetric === 'workout'
-                  ? workoutData.totalCalories > 0
-                    ? `You burned an average of ${workoutData.dailyAvgCalories.toLocaleString()} kcal/day across ${workoutData.totalCount} sessions in this period.`
-                    : 'No workouts recorded yet for this period. Log your first workout to start tracking your daily activity trend and goal consistency.'
+              {/* Simple plain-English hint below chart */}
+              <Text style={styles.chartFriendlyHint}>
+                {selectedPoint
+                  ? 'Tap anywhere outside to go back to your average.'
+                  : activeMetric === 'workout'
+                  ? workoutData.totalCount > 0
+                    ? `You finished ${workoutData.totalCount} workout${workoutData.totalCount === 1 ? '' : 's'} and hit your goal on ${workoutData.goalMetDays} of ${series.length} days.`
+                    : 'No workouts logged yet. Tap any bar to check a day.'
                   : activeMetric === 'nutrition'
-                  ? nutritionData.totalCalories > 0
-                    ? `Daily average intake is ${nutritionData.dailyAvgCalories.toLocaleString()} kcal. Total macronutrients: ${nutritionData.totalProtein}g protein, ${nutritionData.totalCarbs}g carbs, and ${nutritionData.totalFat}g fats.`
-                    : 'No meals logged yet today. Use the Quick Add camera or barcode scanner to begin tracking nutrition.'
-                  : waterData.totalMl > 0
-                  ? `Daily hydration average is ${(waterData.dailyAvgMl / 1000).toFixed(1)} L (${Math.round((waterData.dailyAvgMl / (waterData.dailyGoalMl || 1)) * 100)}% of daily target).`
-                  : 'Track your daily water intake with the 1-tap quick add buttons to build a healthy hydration streak.'}
+                  ? nutritionData.recentLogs.length > 0
+                    ? `You logged ${nutritionData.recentLogs.length} meal${nutritionData.recentLogs.length === 1 ? '' : 's'} and hit your goal on ${nutritionData.goalMetDays} of ${series.length} days.`
+                    : 'No meals logged yet. Tap any bar to check a day.'
+                  : waterData.recentLogs.length > 0
+                  ? `You hit your water goal on ${waterData.goalMetDays} of ${series.length} days.`
+                  : 'No water logged yet. Tap any bar to check a day.'}
               </Text>
-            </View>
+            </Animated.View>
           </>
         )}
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -955,9 +1093,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   scrollContent: {
+    flexGrow: 1,
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 110,
+  },
+  backgroundTapArea: {
+    flex: 1,
   },
   headerRow: {
     flexDirection: 'row',
@@ -987,12 +1129,26 @@ const styles = StyleSheet.create({
   // Primary Metric Segmented Control
   metricSegmentedRow: {
     flexDirection: 'row',
+    position: 'relative',
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 14,
     padding: 3,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.16)',
     marginBottom: 12,
+  },
+  metricSlidingIndicator: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 11,
+    backgroundColor: '#FF3366',
+    shadowColor: '#FF3366',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 3,
   },
   metricSegmentPill: {
     flex: 1,
@@ -1001,14 +1157,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 11,
-  },
-  metricSegmentPillActive: {
-    backgroundColor: '#FF3366',
-    shadowColor: '#FF3366',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 3,
+    zIndex: 1,
   },
   metricSegmentText: {
     fontSize: 13,
@@ -1035,29 +1184,18 @@ const styles = StyleSheet.create({
     gap: 8,
   },
 
-  // Apple Health Interactive Graph Card
-  chartCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    padding: 18,
+  // Analytics laid directly on the main black background (no container card)
+  chartSection: {
+    backgroundColor: 'transparent',
+    paddingTop: 14,
+    paddingBottom: 16,
     marginBottom: 14,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 3,
-    ...(Platform.OS === 'web' ? {
-      backdropFilter: 'blur(25px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(25px) saturate(180%)',
-    } as any : {}),
   },
   chartCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   chartOverlineRow: {
     flexDirection: 'row',
@@ -1065,10 +1203,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chartCardOverline: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.50)',
-    letterSpacing: 0.6,
+    fontSize: 15,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontFamily: typography.fonts.body,
+  },
+  chartFriendlyHint: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: 'rgba(255, 255, 255, 0.48)',
+    textAlign: 'center',
+    marginTop: 18,
+    paddingHorizontal: 8,
+    fontFamily: typography.fonts.body,
   },
   clearSelectionBtn: {
     width: 18,

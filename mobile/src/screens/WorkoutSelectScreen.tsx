@@ -232,17 +232,14 @@ export const WorkoutSelectScreen: React.FC = () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch {}
-    const { selectedList } = selectedStats;
-    const defaultName = selectedList.length === 1 && selectedList[0]?.title
-      ? `${selectedList[0].title} Routine`
-      : `Custom ${selectedCategory !== 'all' ? selectedCategory.toUpperCase() : 'Strength'} Circuit`;
-    setRoutineName(defaultName);
+    setRoutineName('');
     setIsNameModalVisible(true);
   };
 
   const handleConfirmCreateRoutine = () => {
     const { selectedList, totalCalories } = selectedStats;
-    if (selectedList.length === 0) return;
+    const trimmedName = routineName.trim();
+    if (selectedList.length === 0 || !trimmedName) return;
 
     try {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -280,7 +277,7 @@ export const WorkoutSelectScreen: React.FC = () => {
 
     const newRoutine: CustomRoutineWorkout = {
       id: `custom-${Date.now()}`,
-      title: routineName.trim() || `Custom Workout (${selectedList.length} Exercises)`,
+      title: trimmedName,
       slug: `custom-${Date.now()}`,
       category: selectedList[0]?.category || 'Custom',
       duration_minutes: totalDuration,
@@ -368,34 +365,14 @@ export const WorkoutSelectScreen: React.FC = () => {
       <View style={styles.header}>
         <BackButton
           style={styles.backButton}
-          color="#EC6B3D"
+          color="#FFFFFF"
           onPress={() => navigation.goBack()}
           accessibilityLabel="Go back"
         />
 
         <Text style={styles.headerTitle}>Select Workouts</Text>
 
-        <TouchableOpacity
-          style={[
-            styles.doneButton,
-            selectedIds.length > 0 && styles.doneButtonActive,
-          ]}
-          onPress={handleOpenNamePrompt}
-          disabled={selectedIds.length === 0}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={selectedIds.length > 0 ? `Add ${selectedIds.length} exercises` : 'Done'}
-        >
-          <Text
-            style={[
-              styles.doneButtonText,
-              selectedIds.length > 0 && styles.doneButtonTextActive,
-            ]}
-          >
-            {selectedIds.length > 0 ? `Add (${selectedIds.length})` : 'Done'}
-          </Text>
-        </TouchableOpacity>
+        <View style={{ width: 38 }} />
       </View>
 
       {/* 2. Apple Native Search Bar */}
@@ -553,7 +530,7 @@ export const WorkoutSelectScreen: React.FC = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <X size={16} color="#EC6B3D" strokeWidth={2.4} />
+                <X size={20} color="#FFFFFF" strokeWidth={2.4} />
               </TouchableOpacity>
             </View>
 
@@ -571,8 +548,12 @@ export const WorkoutSelectScreen: React.FC = () => {
             </View>
 
             <TouchableOpacity
-              style={styles.modalSaveButton}
+              style={[
+                styles.modalSaveButton,
+                !routineName.trim() && { opacity: 0.45 },
+              ]}
               onPress={handleConfirmCreateRoutine}
+              disabled={!routineName.trim()}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Save Custom Workout"
@@ -600,8 +581,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: '#000000',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.12)',
   },
   backButton: {
     padding: 4,
@@ -729,9 +708,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   workoutCardSelected: {
-    borderColor: 'rgba(236, 107, 61, 0.65)',
+    borderColor: '#EC6B3D',
     borderWidth: 1.5,
-    backgroundColor: 'rgba(236, 107, 61, 0.12)',
+    backgroundColor: 'rgba(28, 28, 30, 0.75)',
   },
   checkboxChecked: {
     width: 22,
@@ -935,10 +914,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   modalCloseBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },

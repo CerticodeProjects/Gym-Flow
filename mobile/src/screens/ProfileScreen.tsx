@@ -14,6 +14,10 @@ import {
   Modal,
   Platform,
   PanResponder,
+  AppState,
+  Linking,
+  Animated,
+  Easing,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -27,8 +31,9 @@ import {
   Check,
   Sliders,
   Camera,
+  Image as ImageIcon,
+  RotateCcw,
   Edit2,
-  Scale,
   ChevronRight,
   Bell,
   FileText,
@@ -42,15 +47,17 @@ import {
 } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import { colors, typography, borderRadius, spacing } from '../theme';
-import { useAuthStore } from '../store/authStore';
+import { useAuthStore, SECURE_STORE_DEFAULT_PHOTO_KEY } from '../store/authStore';
 import { useSyncStore } from '../store/syncStore';
 import { getSyncRepository } from '../sync/SyncRepository';
 import { GymFlowLogo, GymFlowWordmark } from '../components/GymFlowBrand';
 import { SquishSwitch } from '../components/SquishSwitch';
+import { SloshGauge } from '../components/SloshGauge';
 import { apiClient } from '../api/client';
 import {
   enableWorkoutReminders,
   disableWorkoutReminders,
+  hasNotificationPermission,
 } from '../services/notificationsService';
 import {
   playClickSound,
@@ -70,6 +77,10 @@ function getInitials(name?: string | null): string {
   return ((first[0] ?? '') + (last?.[0] ?? '')).toUpperCase() || 'M';
 }
 
+function isRemotePhotoUrl(url?: string | null): boolean {
+  return Boolean(url && /^https?:\/\//i.test(url));
+}
+
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
@@ -79,35 +90,141 @@ export const ProfileScreen: React.FC = () => {
   const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [memberData, setMemberData] = useState<MemberProfile | null>(null);
   const [photoUri, setPhotoUri] = useState<string | null>(user?.photo_url || null);
+  const [defaultPhotoUrl, setDefaultPhotoUrl] = useState<string | null>(
+    isRemotePhotoUrl(user?.photo_url) ? (user?.photo_url ?? null) : null
+  );
+  const [isPhotoOptionsOpen, setIsPhotoOptionsOpen] = useState(false);
+  const [showPhotoSavedCheck, setShowPhotoSavedCheck] = useState(false);
+  const photoUriRef = useRef<string | null>(photoUri);
+  photoUriRef.current = photoUri;
+  const photoRingOpacity = useRef(new Animated.Value(0)).current;
+  const photoRingScale = useRef(new Animated.Value(0.72)).current;
+  const photoCheckScale = useRef(new Animated.Value(0)).current;
+
+  const triggerPhotoUpdatedAnimation = useCallback(() => {
+    setShowPhotoSavedCheck(true);
+    photoRingOpacity.setValue(0);
+    photoRingScale.setValue(0.72);
+    photoCheckScale.setValue(0);
+
+    Animated.sequence([
+      Animated.parallel([
+        Animated.timing(photoRingOpacity, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(photoRingScale, {
+          toValue: 1,
+          friction: 7,
+          tension: 140,
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.delay(90),
+          Animated.spring(photoCheckScale, {
+            toValue: 1,
+            friction: 5,
+            tension: 190,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+      Animated.delay(1460),
+      Animated.parallel([
+        Animated.timing(photoRingOpacity, {
+          toValue: 0,
+          duration: 300,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(photoRingScale, {
+          toValue: 1.06,
+          duration: 300,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start(() => {
+      setShowPhotoSavedCheck(false);
+    });
+  }, [photoRingOpacity, photoRingScale, photoCheckScale]);
 
   useEffect(() => {
     if (user?.photo_url && !photoUri) {
       setPhotoUri(user.photo_url);
     }
+    if (isRemotePhotoUrl(user?.photo_url)) {
+      setDefaultPhotoUrl(user?.photo_url ?? null);
+    }
   }, [user?.photo_url, photoUri]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    (async () => {
+      try {
+        const cachedDefault = await SecureStore.getItemAsync(
+          `${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`
+        );
+        if (active && isRemotePhotoUrl(cachedDefault)) {
+          setDefaultPhotoUrl(cachedDefault);
+        }
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   // Settings Toggles (Persisted via SecureStore)
   const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [soundVolume, setSoundVolumeState] = useState(0.7);
+  const [draftSoundVolume, setDraftSoundVolume] = useState(0.7);
   const [isSoundOpen, setIsSoundOpen] = useState(false);
   const sliderTrackWidthRef = useRef(260);
   const sliderTrackPageXRef = useRef(0);
   const sliderTrackRef = useRef<View>(null);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const stored = await SecureStore.getItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`);
-        if (stored !== null) {
-          setRemindersEnabled(stored === 'true');
-        }
-      } catch {
-        // Fallback
+  const syncRemindersWithOs = useCallback(async () => {
+    const key = `gymflow_reminders_enabled_${user?.id || 'default'}`;
+    try {
+      const [stored, osGranted] = await Promise.all([
+        SecureStore.getItemAsync(key),
+        hasNotificationPermission(),
+      ]);
+      if (!osGranted) {
+        setRemindersEnabled(false);
+        return;
       }
+      if (stored !== null) {
+        setRemindersEnabled(stored === 'true');
+      } else {
+        setRemindersEnabled(true);
+      }
+    } catch {
+      // Fallback
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    void syncRemindersWithOs();
+    (async () => {
       const vol = await loadSoundVolume();
       setSoundVolumeState(vol);
     })();
-  }, [user?.id]);
+  }, [syncRemindersWithOs]);
+
+  // Re-sync toggle immediately when user returns from Phone Settings
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void syncRemindersWithOs();
+      }
+    });
+    return () => sub.remove();
+  }, [syncRemindersWithOs]);
 
   const applyVolume = useCallback((next: number, playPreview = false) => {
     const clamped = Math.max(0, Math.min(1, Math.round(next * 20) / 20));
@@ -164,7 +281,16 @@ export const ProfileScreen: React.FC = () => {
         setRemindersEnabled(false);
         Alert.alert(
           'Notifications Off',
-          res.message || 'Please enable notifications in your phone settings to get daily workout reminders.'
+          res.message || 'Notifications are turned off in your phone Settings. Turn them on to receive daily workout reminders.',
+          [
+            { text: 'Not Now', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                void Linking.openSettings();
+              },
+            },
+          ]
         );
         try {
           await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, 'false');
@@ -180,6 +306,21 @@ export const ProfileScreen: React.FC = () => {
       try {
         await SecureStore.setItemAsync(`gymflow_reminders_enabled_${user?.id || 'default'}`, 'false');
       } catch {}
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          'Reminders Turned Off',
+          'All GymFlow workout reminders have been stopped. If you also want to turn off notifications in your phone Settings, tap Open Settings.',
+          [
+            { text: 'Done', style: 'cancel' },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                void Linking.openSettings();
+              },
+            },
+          ]
+        );
+      }
     }
   };
 
@@ -205,25 +346,53 @@ export const ProfileScreen: React.FC = () => {
           setPreferences(pref);
           if (prof) {
             setMemberData(prof);
-            const resolvedPhoto = prof.photo_url || user?.photo_url;
-            if (resolvedPhoto) {
-              setPhotoUri(resolvedPhoto);
-              if (user && user.photo_url !== resolvedPhoto) {
-                useAuthStore.getState().updateUser({ photo_url: resolvedPhoto });
+            const hasLocalCustomPhoto = Boolean(
+              photoUriRef.current && !isRemotePhotoUrl(photoUriRef.current)
+            );
+            if (isRemotePhotoUrl(prof.photo_url) && prof.photo_url) {
+              setDefaultPhotoUrl(prof.photo_url);
+              if (user?.id) {
+                SecureStore.setItemAsync(
+                  `${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`,
+                  prof.photo_url
+                ).catch(() => {});
+              }
+            }
+            if (!hasLocalCustomPhoto) {
+              const resolvedPhoto = user?.photo_url || prof.photo_url;
+              if (resolvedPhoto) {
+                setPhotoUri(resolvedPhoto);
+                if (user && user.photo_url !== resolvedPhoto) {
+                  useAuthStore.getState().updateUser({ photo_url: resolvedPhoto });
+                }
               }
             }
           } else if (user?.photo_url) {
             setPhotoUri(user.photo_url);
           }
 
-          // If photo is still missing, fetch live from backend API to sync Google profile picture
-          if (!prof?.photo_url && !user?.photo_url) {
+          // If default email photo is still missing, fetch live from backend API
+          if (!prof?.photo_url && !isRemotePhotoUrl(user?.photo_url)) {
             try {
               const res = await apiClient.get('/api/v1/member/profile');
               if (res.data?.photo_url && active) {
-                setPhotoUri(res.data.photo_url);
                 setMemberData(res.data);
-                useAuthStore.getState().updateUser({ photo_url: res.data.photo_url });
+                if (isRemotePhotoUrl(res.data.photo_url)) {
+                  setDefaultPhotoUrl(res.data.photo_url);
+                  if (user?.id) {
+                    SecureStore.setItemAsync(
+                      `${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`,
+                      res.data.photo_url
+                    ).catch(() => {});
+                  }
+                }
+                const hasLocalCustomPhoto = Boolean(
+                  photoUriRef.current && !isRemotePhotoUrl(photoUriRef.current)
+                );
+                if (!hasLocalCustomPhoto) {
+                  setPhotoUri(res.data.photo_url);
+                  useAuthStore.getState().updateUser({ photo_url: res.data.photo_url });
+                }
               }
             } catch {}
           }
@@ -241,6 +410,8 @@ export const ProfileScreen: React.FC = () => {
   );
 
   const handlePickPhoto = async () => {
+    setIsPhotoOptionsOpen(false);
+    playClickSound();
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
@@ -258,12 +429,63 @@ export const ProfileScreen: React.FC = () => {
       if (!result.canceled && result.assets[0]?.uri) {
         const localUri = result.assets[0].uri;
         setPhotoUri(localUri);
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        await repo.updateProfile({ photo_url: localUri });
+        await useAuthStore.getState().updateUser({ photo_url: localUri });
+        triggerPhotoUpdatedAnimation();
+        try {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } catch {}
       }
     } catch {
       // Ignore
     }
+  };
+
+  const handleRestoreDefaultPhoto = async () => {
+    setIsPhotoOptionsOpen(false);
+    playClickSound();
+    try {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    } catch {}
+
+    let originalUrl: string | null = null;
+    if (isRemotePhotoUrl(defaultPhotoUrl)) {
+      originalUrl = defaultPhotoUrl;
+    } else if (isRemotePhotoUrl(memberData?.photo_url)) {
+      originalUrl = memberData?.photo_url ?? null;
+    } else if (user?.id) {
+      try {
+        const cached = await SecureStore.getItemAsync(
+          `${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`
+        );
+        if (isRemotePhotoUrl(cached)) {
+          originalUrl = cached;
+        }
+      } catch {}
+    }
+
+    if (!originalUrl) {
+      try {
+        const res = await apiClient.get('/api/v1/member/profile');
+        if (isRemotePhotoUrl(res.data?.photo_url)) {
+          originalUrl = res.data.photo_url;
+          setMemberData(res.data);
+          setDefaultPhotoUrl(originalUrl);
+          if (user?.id && originalUrl) {
+            SecureStore.setItemAsync(
+              `${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`,
+              originalUrl
+            ).catch(() => {});
+          }
+        }
+      } catch {}
+    }
+
+    setPhotoUri(originalUrl || null);
+    await useAuthStore.getState().updateUser({ photo_url: originalUrl || null });
+    triggerPhotoUpdatedAnimation();
+    try {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {}
   };
 
   const handleUpdateGoal = async (newGoal: number) => {
@@ -363,7 +585,7 @@ export const ProfileScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Top Header matching Apple iOS Navigation Bar */}
+      {/* Left-aligned Header matching ProgressScreen & StreakScreen */}
       <View style={styles.header}>
         <BackButton
           color="#FFFFFF"
@@ -378,8 +600,6 @@ export const ProfileScreen: React.FC = () => {
         />
 
         <Text style={styles.headerTitle}>Settings</Text>
-
-        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView
@@ -390,19 +610,20 @@ export const ProfileScreen: React.FC = () => {
         <View style={styles.profileHeaderSection}>
           <TouchableOpacity
             style={styles.profileAvatarWrapper}
-            onPress={async () => {
+            onPress={() => {
+              playClickSound();
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
-              await handlePickPhoto();
+              setIsPhotoOptionsOpen(true);
             }}
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel="Change profile picture"
           >
-            {(photoUri || user?.photo_url || memberData?.photo_url) ? (
+            {photoUri ? (
               <Image
-                source={{ uri: photoUri || user?.photo_url || memberData?.photo_url || '' }}
+                source={{ uri: photoUri }}
                 style={styles.profileAvatarImage}
                 resizeMode="cover"
               />
@@ -461,6 +682,7 @@ export const ProfileScreen: React.FC = () => {
               try {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               } catch {}
+              setDraftSoundVolume(soundVolume);
               setIsSoundOpen(true);
             }}
             activeOpacity={0.7}
@@ -485,34 +707,7 @@ export const ProfileScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Section 2: Biometrics & Calibration */}
-        <Text style={styles.sectionHeader}>Calibration</Text>
-        <View style={styles.groupedCard}>
-          {/* Physical Calibration */}
-          <TouchableOpacity
-            style={styles.groupedItem}
-            onPress={() => {
-              try {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              } catch {}
-              navigation.navigate('ProfileSetup', { fromSettings: true });
-            }}
-            activeOpacity={0.7}
-          >
-            <Scale size={19} color="rgba(255, 255, 255, 0.48)" strokeWidth={2} style={styles.groupedItemIcon} />
-            <View style={styles.groupedItemTextCol}>
-              <Text style={styles.groupedItemTitle}>Biometrics & calibration</Text>
-              <Text style={styles.groupedItemSubtitle}>
-                {user?.is_profile_completed
-                  ? 'Update weight, height & calorie targets'
-                  : 'Calibration required'}
-              </Text>
-            </View>
-            <ChevronRight size={17} color="rgba(255, 255, 255, 0.35)" />
-          </TouchableOpacity>
-        </View>
-
-        {/* Section 3: App, Legal & Support */}
+        {/* Section 2: App, Legal & Support */}
         <Text style={styles.sectionHeader}>About & Legal</Text>
         <View style={styles.groupedCard}>
           {/* Privacy Policy & Terms */}
@@ -560,6 +755,70 @@ export const ProfileScreen: React.FC = () => {
       </ScrollView>
 
       {/* ===================== MODALS ===================== */}
+
+      {/* Profile Photo Choice Modal: Upload or Default */}
+      <Modal
+        visible={isPhotoOptionsOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsPhotoOptionsOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setIsPhotoOptionsOpen(false)}
+          />
+          <View style={[styles.modalContent, { paddingBottom: Math.max(insets.bottom, 24) + 18 }]}>
+            <View style={styles.modalDragHandle} />
+
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Profile Photo</Text>
+              <TouchableOpacity
+                onPress={() => setIsPhotoOptionsOpen(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Close profile photo menu"
+              >
+                <X size={20} color="#FFFFFF" strokeWidth={2.2} />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.photoOptionCard}
+              onPress={() => {
+                void handlePickPhoto();
+              }}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel="Upload profile photo"
+            >
+              <ImageIcon size={20} color="#FFFFFF" strokeWidth={2} />
+              <View style={styles.photoOptionTextCol}>
+                <Text style={styles.photoOptionTitle}>Upload</Text>
+                <Text style={styles.photoOptionSubtitle}>Choose a photo from your gallery</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.photoOptionCard, { marginBottom: 4 }]}
+              onPress={() => {
+                void handleRestoreDefaultPhoto();
+              }}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel="Restore default email profile photo"
+            >
+              <RotateCcw size={20} color="#FFFFFF" strokeWidth={2} />
+              <View style={styles.photoOptionTextCol}>
+                <Text style={styles.photoOptionTitle}>Default</Text>
+                <Text style={styles.photoOptionSubtitle}>Restore your original email profile</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Workout Preferences Modal */}
       <Modal
@@ -725,162 +984,72 @@ export const ProfileScreen: React.FC = () => {
         </View>
       </Modal>
 
-      {/* Sound Effects Volume Modal */}
+      {/* Minimal Full-Screen Blurred Sound Volume Overlay */}
       <Modal
         visible={isSoundOpen}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setIsSoundOpen(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={styles.sloshBlurBackdrop}>
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             activeOpacity={1}
             onPress={() => setIsSoundOpen(false)}
           />
+
+          {/* Only the main floating liquid volume gauge */}
+          <View style={styles.sloshOverlayGaugeWrap}>
+            <SloshGauge
+              value={Math.round(draftSoundVolume * 100)}
+              onChange={(pct) => {
+                setDraftSoundVolume(Math.max(0, Math.min(1, pct / 100)));
+              }}
+              onChangeEnd={(pct) => {
+                const next = Math.max(0, Math.min(1, pct / 100));
+                setDraftSoundVolume(next);
+                if (next > 0) {
+                  previewClickSound(next);
+                }
+              }}
+              interactive
+              showValue
+              liquidColor="#566d89"
+              glassColor="#1d1d20"
+              width={184}
+              height={320}
+              radius={36}
+              ticks={5}
+              viscosity={0.35}
+              tilt={0.3}
+              splash={0.2}
+              unit="%"
+              ariaLabel="Button sound effect volume"
+            />
+          </View>
+
+          {/* Single Apply button cleanly anchored at bottom */}
           <View
             style={[
-              styles.modalContent,
-              { paddingBottom: Math.max(insets.bottom, 24) + 24 },
+              styles.sloshApplyFooter,
+              { paddingBottom: Math.max(insets.bottom, 24) + 20 },
             ]}
           >
-            <View style={styles.modalDragHandle} />
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Sound Effects</Text>
-              <TouchableOpacity
-                style={styles.modalCloseBtn}
-                onPress={() => {
-                  playClickSound();
-                  setIsSoundOpen(false);
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                activeOpacity={0.7}
-              >
-                <X size={16} color="rgba(255, 255, 255, 0.7)" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.soundPercentRow}>
-              <View style={styles.soundIconBadge}>
-                {soundVolume <= 0 ? (
-                  <VolumeX size={20} color="#FFFFFF" strokeWidth={2} />
-                ) : soundVolume < 0.5 ? (
-                  <Volume1 size={20} color="#FFFFFF" strokeWidth={2} />
-                ) : (
-                  <Volume2 size={20} color="#FFFFFF" strokeWidth={2} />
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.soundModalSubtitle}>Button & Feedback Volume</Text>
-                <Text style={styles.soundModalHint}>
-                  Applies to button clicks, streak swoosh, and workout chimes.
-                </Text>
-              </View>
-              <Text style={styles.soundBigPercent}>
-                {soundVolume <= 0 ? 'Mute' : `${Math.round(soundVolume * 100)}%`}
-              </Text>
-            </View>
-
-            {/* Draggable Volume Slider */}
-            <View style={styles.soundSliderControlsRow}>
-              <TouchableOpacity
-                style={styles.soundStepBtn}
-                onPress={() => applyVolume(soundVolume - 0.1, true)}
-                activeOpacity={0.7}
-                accessibilityLabel="Decrease volume"
-              >
-                <Minus size={18} color="#FFFFFF" strokeWidth={2.4} />
-              </TouchableOpacity>
-
-              <View
-                ref={sliderTrackRef}
-                style={styles.soundSliderHitArea}
-                onLayout={(e) => {
-                  sliderTrackWidthRef.current = e.nativeEvent.layout.width;
-                  sliderTrackRef.current?.measureInWindow((x, _y, w) => {
-                    sliderTrackPageXRef.current = x;
-                    if (w > 0) sliderTrackWidthRef.current = w;
-                  });
-                }}
-                {...soundSliderPanResponder.panHandlers}
-              >
-                <View style={styles.soundSliderTrack}>
-                  <View
-                    style={[
-                      styles.soundSliderFill,
-                      { width: `${Math.round(soundVolume * 100)}%` },
-                    ]}
-                  />
-                </View>
-                <View
-                  style={[
-                    styles.soundSliderThumb,
-                    { left: `${Math.round(soundVolume * 100)}%` },
-                  ]}
-                />
-              </View>
-
-              <TouchableOpacity
-                style={styles.soundStepBtn}
-                onPress={() => applyVolume(soundVolume + 0.1, true)}
-                activeOpacity={0.7}
-                accessibilityLabel="Increase volume"
-              >
-                <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Quick Presets */}
-            <View style={styles.goalPillsRow}>
-              {[
-                { label: 'Mute', value: 0 },
-                { label: '25%', value: 0.25 },
-                { label: '50%', value: 0.5 },
-                { label: '75%', value: 0.75 },
-                { label: '100%', value: 1 },
-              ].map((preset) => {
-                const isSelected = Math.abs(soundVolume - preset.value) < 0.03;
-                return (
-                  <TouchableOpacity
-                    key={preset.label}
-                    style={[styles.goalPill, isSelected && styles.goalPillActive]}
-                    onPress={() => applyVolume(preset.value, preset.value > 0)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.goalPillText, isSelected && styles.goalPillTextActive]}>
-                      {preset.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.modalSecondaryBtn, { marginTop: 18, marginBottom: 10 }]}
-              onPress={() => previewClickSound(soundVolume)}
-              disabled={soundVolume <= 0}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[
-                  styles.modalSecondaryBtnText,
-                  soundVolume <= 0 && { opacity: 0.4 },
-                ]}
-              >
-                {soundVolume <= 0 ? 'Sound Muted' : 'Test Sound'}
-              </Text>
-            </TouchableOpacity>
-
             <TouchableOpacity
               style={styles.modalPrimaryBtn}
               onPress={() => {
-                playClickSound();
+                setSoundVolumeState(draftSoundVolume);
+                void setSoundVolume(draftSoundVolume);
+                if (draftSoundVolume > 0) {
+                  previewClickSound(draftSoundVolume);
+                }
                 setIsSoundOpen(false);
               }}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Apply volume"
             >
-              <Text style={styles.modalPrimaryBtnText}>Done</Text>
+              <Text style={styles.modalPrimaryBtnText}>Apply</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1055,6 +1224,45 @@ export const ProfileScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Full-Screen Blurred Profile Updated Check Animation (Center, Green, ~2s) */}
+      <Modal
+        visible={showPhotoSavedCheck}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => {}}
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.avatarCheckOverlay,
+            {
+              opacity: photoRingOpacity,
+            },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.avatarCheckContent,
+              {
+                transform: [{ scale: photoRingScale }],
+              },
+            ]}
+          >
+            <View style={styles.avatarCheckBorderRing}>
+              <Animated.View
+                style={{
+                  transform: [{ scale: photoCheckScale }],
+                }}
+              >
+                <Check size={48} color="#4ADE80" strokeWidth={3.2} />
+              </Animated.View>
+            </View>
+            <Text style={styles.avatarCheckText}>Successfully changed</Text>
+          </Animated.View>
+        </Animated.View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1069,9 +1277,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
   },
   headerCircleBtn: {
     width: 40,
@@ -1094,11 +1303,13 @@ const styles = StyleSheet.create({
     } as any : {}),
   },
   headerTitle: {
-    fontSize: 17,
-    fontFamily: typography.fonts.headingBold,
-    fontWeight: '600',
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.2,
     color: '#FFFFFF',
-    letterSpacing: -0.41,
+    fontFamily: Platform.OS === 'web'
+      ? "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif"
+      : 'Manrope-Regular',
   },
   headerSpacer: {
     width: 40,
@@ -1626,6 +1837,89 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.headingMedium,
     color: 'rgba(255, 255, 255, 0.5)',
     marginRight: 8,
+  },
+  sloshBlurBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(28px)',
+          WebkitBackdropFilter: 'blur(28px)',
+        } as any)
+      : {}),
+  },
+  sloshOverlayGaugeWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sloshApplyFooter: {
+    width: '100%',
+    maxWidth: 360,
+  },
+  // Profile picture updated animation overlay (full-screen light blur + centered green border-only circle + popping check)
+  avatarCheckOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(10px)',
+          WebkitBackdropFilter: 'blur(10px)',
+        } as any)
+      : {}),
+  },
+  avatarCheckContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarCheckBorderRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 3.5,
+    borderColor: '#4ADE80',
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarCheckText: {
+    marginTop: 14,
+    fontSize: 16,
+    fontFamily: typography.fonts.headingBold,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  photoOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    marginBottom: 10,
+  },
+  photoOptionTextCol: {
+    flex: 1,
+  },
+  photoOptionTitle: {
+    fontSize: 16,
+    fontFamily: typography.fonts.headingBold,
+    color: '#FFFFFF',
+    letterSpacing: -0.25,
+  },
+  photoOptionSubtitle: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.55)',
+    marginTop: 2,
   },
   soundPercentRow: {
     flexDirection: 'row',

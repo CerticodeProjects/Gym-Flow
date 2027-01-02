@@ -74,7 +74,8 @@
       "expo-local-authentication",
       "expo-web-browser",
       "expo-notifications",
-      "expo-audio"
+      "expo-audio",
+      "expo-speech-recognition"
     ]
   }
 }

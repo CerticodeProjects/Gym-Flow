@@ -12,7 +12,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { Dumbbell } from '../components/icons';
 import { BackButton } from '../components/BackButton';
 import { colors } from '../theme';
 import { useCustomWorkoutsStore, CustomRoutineWorkout } from '../store/customWorkoutsStore';
@@ -187,7 +186,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
         <View style={styles.setupHeader}>
           <View style={styles.setupNavBar}>
             <BackButton
-              color="#FFFFFF"
+              color="#EC6B3D"
               onPress={() => {
                 if (currentStep === 1) {
                   navigation.goBack();
@@ -224,7 +223,6 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
             >
               <StepTitleGroup
                 title="How often do you train?"
-                subtitle="Select your intended weekly frequency so GymFlow AI can calibrate volume, muscle splits, and recovery windows."
                 stepKey={currentStep}
               />
 
@@ -290,7 +288,6 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
             >
               <StepTitleGroup
                 title="What is your target difficulty?"
-                subtitle="Calibrates technical complexity of exercises, mechanical tension, and target rest periods."
                 stepKey={currentStep}
               />
 
@@ -331,10 +328,7 @@ export const AiWorkoutGenerateScreen: React.FC = () => {
               accessibilityRole="button"
               accessibilityLabel="Generate AI Workout"
             >
-              <View style={styles.btnRow}>
-                <Dumbbell size={18} color="#000000" style={{ marginRight: 8 }} />
-                <Text style={styles.primaryButtonText}>Generate Personalized Workout</Text>
-              </View>
+              <Text style={styles.primaryButtonText}>Generate Personalized Workout</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -411,7 +405,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EC6B3D',
     borderRadius: 1.5,
   },
   scrollContent: {
@@ -434,21 +428,21 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.08)',
   },
   primaryButton: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EC6B3D',
     borderRadius: 14,
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#FFFFFF',
+    shadowColor: '#EC6B3D',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.35,
     shadowRadius: 10,
     elevation: 4,
   },
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#000000',
+    color: '#FFFFFF',
     letterSpacing: -0.3,
   },
   btnRow: {

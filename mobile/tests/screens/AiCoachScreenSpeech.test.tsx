@@ -131,7 +131,7 @@ describe('AiCoachScreen speech and stop button', () => {
     });
   });
 
-  it('displays stop button and calls speech synthesis cancel when user stops speaking', async () => {
+  it('does not invoke speech synthesis when AI responds', async () => {
     // Mock apiClient chat response
     jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
       data: { content: 'Stay consistent and hydrate well throughout the session.' },
@@ -159,23 +159,13 @@ describe('AiCoachScreen speech and stop button', () => {
       jest.advanceTimersByTime(100);
     });
 
-    // Check that speak was invoked
-    expect(mockSpeak).toHaveBeenCalledTimes(1);
+    // Web Speech API TTS has been removed
+    expect(mockSpeak).not.toHaveBeenCalled();
 
-    // Now isSpeaking is active, so the Stop button should be rendered
     const stopButtons = renderer.root.findAll((node: any) =>
       node.props.accessibilityLabel === 'Stop AI speaking'
     );
-    expect(stopButtons.length).toBeGreaterThan(0);
-
-    // Tap the floating stop button
-    await act(async () => {
-      stopButtons[0].props.onPress();
-    });
-
-    // window.speechSynthesis.cancel should be called
-    expect(mockCancel).toHaveBeenCalled();
-    expect(Haptics.impactAsync).toHaveBeenCalled();
+    expect(stopButtons.length).toBe(0);
 
     await act(async () => {
       jest.runOnlyPendingTimers();

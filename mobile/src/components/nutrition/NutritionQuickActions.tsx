@@ -16,7 +16,7 @@ export const NutritionQuickActions: React.FC<NutritionQuickActionsProps> = ({
   return (
     <View>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeaderTitle}>QUICK ACTIONS</Text>
+        <Text style={styles.sectionHeaderTitle}>Quick Actions</Text>
       </View>
       <View style={styles.quickActionsRow}>
         <TouchableOpacity
@@ -69,10 +69,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionHeaderTitle: {
-    fontSize: 12.5,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
   },
   quickActionsRow: {
     flexDirection: 'row',

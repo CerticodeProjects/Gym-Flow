@@ -47,7 +47,7 @@ export const MacroCardRow: React.FC<MacroCardRowProps> = ({
           <View
             style={[
               styles.macroFill,
-              { backgroundColor: '#FF375F', width: `${Math.min(100, Math.max(2, proteinPct))}%` },
+              { backgroundColor: '#4ADE80', width: `${Math.min(100, Math.max(2, proteinPct))}%` },
             ]}
           />
         </View>
@@ -89,7 +89,7 @@ export const MacroCardRow: React.FC<MacroCardRowProps> = ({
           <View
             style={[
               styles.macroFill,
-              { backgroundColor: '#FF9F0A', width: `${Math.min(100, Math.max(2, fatPct))}%` },
+              { backgroundColor: '#4ADE80', width: `${Math.min(100, Math.max(2, fatPct))}%` },
             ]}
           />
         </View>

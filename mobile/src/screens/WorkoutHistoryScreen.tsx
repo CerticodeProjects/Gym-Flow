@@ -152,15 +152,15 @@ export const WorkoutHistoryScreen: React.FC = () => {
             <Text style={styles.dateText}>{formatDate(item.completed_at)}</Text>
           </View>
           <View style={styles.completedBadge}>
-            <CheckCircle2 size={11} color="#EC6B3D" strokeWidth={2.5} />
+            <CheckCircle2 size={11} color="#FFFFFF" strokeWidth={2.5} />
             <Text style={styles.completedBadgeText}>COMPLETED</Text>
           </View>
         </View>
 
         {/* Main Info Row */}
         <View style={styles.mainInfoRow}>
-          <View style={styles.iconSquircle}>
-            <Dumbbell size={22} color="#FFFFFF" />
+          <View style={styles.iconPlainWrap}>
+            <Dumbbell size={26} color="#EC6B3D" strokeWidth={2.2} />
           </View>
 
           <View style={styles.titleInfo}>
@@ -391,15 +391,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(236, 107, 61, 0.16)',
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
+    backgroundColor: '#EC6B3D',
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
     borderRadius: 6,
   },
   completedBadgeText: {
     fontSize: 10,
     fontFamily: typography.fonts.headingBold,
-    color: '#EC6B3D',
+    color: '#FFFFFF',
     fontWeight: '800',
     letterSpacing: 0.5,
   },
@@ -409,14 +409,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
   },
-  iconSquircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: '#EC6B3D',
+  iconPlainWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 14,
   },
   titleInfo: {
     flex: 1,

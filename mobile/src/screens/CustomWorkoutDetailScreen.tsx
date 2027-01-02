@@ -46,6 +46,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
   const [isStarted, setIsStarted] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isConfirmDoneModalVisible, setIsConfirmDoneModalVisible] = useState(false);
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [finishedExerciseIds, setFinishedExerciseIds] = useState<string[]>([]);
 
   const { addHistoryEntry } = useWorkoutHistoryStore();
@@ -178,23 +179,15 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
   };
 
   const handleDeleteRoutine = () => {
-    Alert.alert(
-      'Delete Routine',
-      `Are you sure you want to delete "${routine?.title || 'this routine'}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            if (routine?.id) {
-              removeCustomWorkout(routine.id);
-            }
-            navigation.goBack();
-          },
-        },
-      ]
-    );
+    setIsDeleteModalVisible(true);
+  };
+
+  const confirmDeleteRoutine = () => {
+    setIsDeleteModalVisible(false);
+    if (routine?.id) {
+      removeCustomWorkout(routine.id);
+    }
+    navigation.goBack();
   };
 
   return (
@@ -203,6 +196,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
       <View style={styles.navBar}>
         <View style={styles.navToolbar}>
           <BackButton
+            color="#FFFFFF"
             onPress={() => navigation.goBack()}
             accessibilityLabel="Go back"
           />
@@ -218,7 +212,7 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
             accessibilityRole="button"
             accessibilityLabel="Delete routine"
           >
-            <Trash2 size={20} color="#EC6B3D" strokeWidth={2} />
+            <Trash2 size={20} color="#FFFFFF" strokeWidth={2} />
           </TouchableOpacity>
         </View>
       </View>
@@ -399,6 +393,47 @@ export const CustomWorkoutDetailScreen: React.FC = () => {
               activeOpacity={0.7}
             >
               <Text style={styles.confirmResumeBtnText}>Resume Workout</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Custom Delete Routine Confirmation Modal */}
+      <Modal
+        visible={isDeleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsDeleteModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setIsDeleteModalVisible(false)}
+          />
+          <View style={styles.deleteModalCard}>
+            <Text style={styles.deleteModalTitle}>
+              Are you sure you want to delete this?
+            </Text>
+
+            <TouchableOpacity
+              style={styles.deleteConfirmBtn}
+              onPress={confirmDeleteRoutine}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Confirm delete routine"
+            >
+              <Text style={styles.deleteConfirmBtnText}>Delete Routine</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deleteCancelBtn}
+              onPress={() => setIsDeleteModalVisible(false)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel delete routine"
+            >
+              <Text style={styles.deleteCancelBtnText}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -749,6 +784,83 @@ const styles = StyleSheet.create({
     fontFamily: APPLE_FONT_FAMILY,
     color: 'rgba(255, 255, 255, 0.55)',
     fontWeight: '500',
+  },
+
+  /* Delete Routine Modal */
+  deleteModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#1C1C1E',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 12,
+  },
+  deleteIconBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'rgba(255, 69, 58, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 69, 58, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  deleteModalTitle: {
+    fontSize: 20,
+    fontFamily: APPLE_FONT_FAMILY,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 22,
+    letterSpacing: -0.3,
+  },
+  deleteModalSubtitle: {
+    fontSize: 13.5,
+    fontFamily: APPLE_FONT_FAMILY,
+    color: 'rgba(255, 255, 255, 0.62)',
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 22,
+  },
+  deleteConfirmBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#FF453A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  deleteConfirmBtnText: {
+    fontSize: 15,
+    fontFamily: APPLE_FONT_FAMILY,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  deleteCancelBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteCancelBtnText: {
+    fontSize: 15,
+    fontFamily: APPLE_FONT_FAMILY,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.85)',
   },
 
   /* Empty State */

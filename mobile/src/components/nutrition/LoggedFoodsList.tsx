@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
-import { Trash2, Clock } from '../icons';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Modal, Platform } from 'react-native';
+import { Trash2, Clock, ScanBarcode, Sparkles, SquarePen } from '../icons';
 
 export interface NutritionEntryItem {
   id: string;
@@ -35,13 +35,13 @@ export function formatLoggedTime(isoOrTimestamp?: string | null): string {
 interface LoggedFoodsListProps {
   entries: NutritionEntryItem[];
   onDeleteEntry: (id: string) => void;
-  onClearAll: () => void;
+  onClearAll?: () => void;
 }
 
-const sourceIcon = (source: string) => {
-  if (source === 'barcode') return '📷';
-  if (source === 'ai_scan') return '✨';
-  return '✏️';
+const renderSourceIcon = (source: string) => {
+  if (source === 'barcode') return <ScanBarcode size={16} color="#FFFFFF" strokeWidth={2} />;
+  if (source === 'ai_scan') return <Sparkles size={16} color="#FFFFFF" strokeWidth={2} />;
+  return <SquarePen size={16} color="#FFFFFF" strokeWidth={2} />;
 };
 
 const FoodThumbnail: React.FC<{ imageUrl?: string | null; source: string }> = ({ imageUrl, source }) => {
@@ -60,7 +60,7 @@ const FoodThumbnail: React.FC<{ imageUrl?: string | null; source: string }> = ({
 
   return (
     <View style={styles.entrySourceBadge}>
-      <Text style={styles.entrySourceEmoji}>{sourceIcon(source)}</Text>
+      {renderSourceIcon(source)}
     </View>
   );
 };
@@ -70,18 +70,22 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
   onDeleteEntry,
   onClearAll,
 }) => {
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState<NutritionEntryItem | null>(null);
+
   if (entries.length === 0) return null;
+
+  const handleConfirmDelete = () => {
+    if (pendingDeleteEntry) {
+      const id = pendingDeleteEntry.id;
+      setPendingDeleteEntry(null);
+      onDeleteEntry(id);
+    }
+  };
 
   return (
     <View style={styles.loggedSection}>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionHeaderTitle}>TODAY&apos;S LOG ({entries.length})</Text>
-        <TouchableOpacity
-          onPress={onClearAll}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Text style={styles.clearAllBtnText}>Clear All</Text>
-        </TouchableOpacity>
+        <Text style={styles.sectionHeaderTitle}>Today&apos;s Log</Text>
       </View>
 
       <View style={styles.insetGroupedCard}>
@@ -118,7 +122,7 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => onDeleteEntry(entry.id)}
+                  onPress={() => setPendingDeleteEntry(entry)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   style={styles.entryDeleteBtn}
                   accessibilityRole="button"
@@ -132,6 +136,47 @@ export const LoggedFoodsList: React.FC<LoggedFoodsListProps> = ({
           );
         })}
       </View>
+
+      {/* Delete Food Confirmation Modal */}
+      <Modal
+        visible={pendingDeleteEntry !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingDeleteEntry(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setPendingDeleteEntry(null)}
+          />
+          <View style={styles.deleteModalCard}>
+            <Text style={styles.deleteModalTitle}>
+              Are you sure you want to delete this?
+            </Text>
+
+            <TouchableOpacity
+              style={styles.deleteConfirmBtn}
+              onPress={handleConfirmDelete}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Confirm delete food"
+            >
+              <Text style={styles.deleteConfirmBtnText}>Delete</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deleteCancelBtn}
+              onPress={() => setPendingDeleteEntry(null)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel delete food"
+            >
+              <Text style={styles.deleteCancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -149,10 +194,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionHeaderTitle: {
-    fontSize: 12.5,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    color: 'rgba(255, 255, 255, 0.5)',
+    letterSpacing: -0.2,
+    color: '#FFFFFF',
   },
   clearAllBtnText: {
     fontSize: 12.5,
@@ -260,5 +305,71 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     marginLeft: 46,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    ...(Platform.OS === 'web'
+      ? ({
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+        } as any)
+      : {}),
+  },
+  deleteModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#1C1C1E',
+    borderRadius: 24,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 12,
+  },
+  deleteModalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 22,
+    letterSpacing: -0.3,
+  },
+  deleteConfirmBtn: {
+    width: '100%',
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#FF453A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  deleteConfirmBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  deleteCancelBtn: {
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteCancelBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });

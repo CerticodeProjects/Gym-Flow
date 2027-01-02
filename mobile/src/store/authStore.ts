@@ -16,9 +16,14 @@ export const SECURE_STORE_USER_ID_KEY = 'gymflow_user_id';
 export const SECURE_STORE_PROFILE_COMPLETED_KEY = 'gymflow_profile_completed_';
 export const SECURE_STORE_FITNESS_GOAL_KEY = 'gymflow_fitness_goal_';
 export const SECURE_STORE_USER_PHOTO_KEY = 'gymflow_user_photo_';
+export const SECURE_STORE_DEFAULT_PHOTO_KEY = 'gymflow_default_photo_';
 export const SECURE_STORE_USER_NAME_KEY = 'gymflow_user_name_';
 export const SECURE_STORE_USER_EMAIL_KEY = 'gymflow_user_email_';
 export const SECURE_STORE_USER_PROFILE_KEY = 'gymflow_user_profile_';
+
+function isRemotePhotoUrl(url?: string | null): boolean {
+  return Boolean(url && /^https?:\/\//i.test(url));
+}
 
 async function persistUserProfileSnapshot(user: User): Promise<void> {
   if (!user?.id) return;
@@ -86,6 +91,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await SecureStore.setItemAsync(SECURE_STORE_USER_ID_KEY, String(user.id));
       if (user.photo_url) {
         await SecureStore.setItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${user.id}`, user.photo_url);
+        if (isRemotePhotoUrl(user.photo_url)) {
+          await SecureStore.setItemAsync(`${SECURE_STORE_DEFAULT_PHOTO_KEY}${user.id}`, user.photo_url);
+        }
       }
       if (user.name) {
         await SecureStore.setItemAsync(`${SECURE_STORE_USER_NAME_KEY}${user.id}`, user.name);
@@ -211,7 +219,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Ignore
       }
     }
-    if (partialUser.photo_url) {
+    if (partialUser.photo_url === null) {
+      try {
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${currentUser.id}`);
+      } catch {
+        // Ignore
+      }
+    } else if (partialUser.photo_url) {
       try {
         await SecureStore.setItemAsync(
           `${SECURE_STORE_USER_PHOTO_KEY}${currentUser.id}`,
@@ -246,6 +260,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await SecureStore.deleteItemAsync(SECURE_STORE_USER_ID_KEY);
       if (currentId) {
         await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_PHOTO_KEY}${currentId}`);
+        await SecureStore.deleteItemAsync(`${SECURE_STORE_DEFAULT_PHOTO_KEY}${currentId}`);
         await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_NAME_KEY}${currentId}`);
         await SecureStore.deleteItemAsync(`${SECURE_STORE_USER_EMAIL_KEY}${currentId}`);
       }
@@ -346,13 +361,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Never overwrite locally saved biometrics or completed state with empty remote values
         try {
           const { apiClient } = await import('../api/client');
-          apiClient.get('/api/v1/member/profile', { timeout: 5000 }).then((res) => {
+          apiClient.get('/api/v1/member/profile', { timeout: 5000 }).then(async (res) => {
             if (res.data) {
               const latest = get().user;
+              const remotePhoto = isRemotePhotoUrl(res.data.photo_url) ? res.data.photo_url : null;
+              if (remotePhoto && latest?.id) {
+                try {
+                  await SecureStore.setItemAsync(
+                    `${SECURE_STORE_DEFAULT_PHOTO_KEY}${latest.id}`,
+                    remotePhoto
+                  );
+                } catch {}
+              }
+              // Keep user's locally uploaded custom photo if one is active
+              const hasLocalCustomPhoto = Boolean(latest?.photo_url && !isRemotePhotoUrl(latest.photo_url));
               get().updateUser({
                 name: res.data.name || latest?.name,
                 email: res.data.email || latest?.email,
-                photo_url: res.data.photo_url || latest?.photo_url,
+                photo_url: hasLocalCustomPhoto ? latest?.photo_url : (res.data.photo_url || latest?.photo_url),
                 gender: res.data.gender || latest?.gender,
                 birthdate: res.data.birthdate || latest?.birthdate,
                 weight_kg: res.data.weight_kg ?? latest?.weight_kg,

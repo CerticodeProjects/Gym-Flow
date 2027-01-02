@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Platform,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -133,6 +134,29 @@ export const WaterHistoryScreen: React.FC = () => {
   );
   const avgPerDay = groupedDays.length > 0 ? Math.round(totalMl / groupedDays.length) : 0;
 
+  const FILTER_OPTIONS: Array<{ key: FilterRange; label: string }> = useMemo(
+    () => [
+      { key: '7d', label: 'Last 7 Days' },
+      { key: '30d', label: '30 Days' },
+      { key: 'all', label: 'All' },
+    ],
+    []
+  );
+
+  const [segmentTrackWidth, setSegmentTrackWidth] = useState(0);
+  const tabSlideAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const idx = FILTER_OPTIONS.findIndex((o) => o.key === filter);
+    Animated.spring(tabSlideAnim, {
+      toValue: Math.max(0, idx),
+      damping: 22,
+      stiffness: 260,
+      mass: 0.85,
+      useNativeDriver: true,
+    }).start();
+  }, [filter, FILTER_OPTIONS, tabSlideAnim]);
+
   const handleSelectFilter = (next: FilterRange) => {
     playClickSound();
     try {
@@ -153,26 +177,45 @@ export const WaterHistoryScreen: React.FC = () => {
         <Text style={styles.headerTitle}>Water History</Text>
       </View>
 
-      {/* Filter Pills: Last 7 Days / 30 Days / All */}
-      <View style={styles.filterRow}>
-        {(
-          [
-            { key: '7d', label: 'Last 7 Days' },
-            { key: '30d', label: '30 Days' },
-            { key: 'all', label: 'All' },
-          ] as Array<{ key: FilterRange; label: string }>
-        ).map((opt) => {
+      {/* Filter Segmented Control with Smooth Sliding Pill (matching ProgressScreen) */}
+      <View
+        style={styles.segmentedTrack}
+        onLayout={(e) => setSegmentTrackWidth(e.nativeEvent.layout.width)}
+      >
+        {segmentTrackWidth > 0 && (() => {
+          const innerWidth = segmentTrackWidth - 6;
+          const pillWidth = innerWidth / FILTER_OPTIONS.length;
+          const translateX = tabSlideAnim.interpolate({
+            inputRange: [0, 1, 2],
+            outputRange: [0, pillWidth, pillWidth * 2],
+          });
+          return (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.segmentedSlidingIndicator,
+                {
+                  width: pillWidth,
+                  transform: [{ translateX }],
+                },
+              ]}
+            />
+          );
+        })()}
+
+        {FILTER_OPTIONS.map((opt) => {
           const active = filter === opt.key;
           return (
             <TouchableOpacity
               key={opt.key}
-              style={[styles.filterPill, active && styles.filterPillActive]}
+              style={styles.segmentedTab}
               onPress={() => handleSelectFilter(opt.key)}
-              activeOpacity={0.8}
+              activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel={`Filter ${opt.label}`}
+              accessibilityState={active ? { selected: true } : {}}
             >
-              <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>
+              <Text style={[styles.segmentedTabText, active && styles.segmentedTabTextActive]}>
                 {opt.label}
               </Text>
             </TouchableOpacity>
@@ -195,24 +238,6 @@ export const WaterHistoryScreen: React.FC = () => {
           />
         }
       >
-        {/* Summary Banner */}
-        <View style={styles.summaryBanner}>
-          <View style={styles.summaryCol}>
-            <Text style={styles.summaryValue}>{(totalMl / 1000).toFixed(1)} L</Text>
-            <Text style={styles.summaryLabel}>Total Logged</Text>
-          </View>
-          <View style={styles.summaryDivider} />
-          <View style={styles.summaryCol}>
-            <Text style={styles.summaryValue}>{avgPerDay} ml</Text>
-            <Text style={styles.summaryLabel}>Daily Avg</Text>
-          </View>
-          <View style={styles.summaryDivider} />
-          <View style={styles.summaryCol}>
-            <Text style={styles.summaryValue}>{groupedDays.length}</Text>
-            <Text style={styles.summaryLabel}>Active Days</Text>
-          </View>
-        </View>
-
         {groupedDays.length === 0 ? (
           <View style={styles.emptyBox}>
             <View style={styles.emptyIconCircle}>
@@ -229,7 +254,7 @@ export const WaterHistoryScreen: React.FC = () => {
               <View style={styles.dayCardHeader}>
                 <Text style={styles.dayCardDate}>{day.label}</Text>
                 <View style={styles.dayTotalBadge}>
-                  <Droplets size={13} color="#0FB6EB" />
+                  <Droplets size={13} color="#FFFFFF" />
                   <Text style={styles.dayTotalText}>{day.totalMl} ml</Text>
                 </View>
               </View>
@@ -277,33 +302,47 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: APPLE_FONT_FAMILY,
   },
-  filterRow: {
+  segmentedTrack: {
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 16,
+    position: 'relative',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    padding: 3,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    marginHorizontal: 16,
     marginBottom: 14,
   },
-  filterPill: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: borderRadius.md,
-    backgroundColor: '#141416',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    alignItems: 'center',
-  },
-  filterPillActive: {
+  segmentedSlidingIndicator: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 11,
     backgroundColor: '#0FB6EB',
-    borderColor: '#0FB6EB',
+    shadowColor: '#0FB6EB',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  filterPillText: {
+  segmentedTab: {
+    flex: 1,
+    height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 11,
+    zIndex: 1,
+  },
+  segmentedTabText: {
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.65)',
-    fontFamily: APPLE_FONT_FAMILY,
+    color: 'rgba(255, 255, 255, 0.60)',
+    fontFamily: typography.fonts.headingBold,
   },
-  filterPillTextActive: {
-    color: '#000000',
+  segmentedTabTextActive: {
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   scrollContent: {
@@ -391,7 +430,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(15, 182, 235, 0.14)',
+    backgroundColor: '#0FB6EB',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -399,7 +438,7 @@ const styles = StyleSheet.create({
   dayTotalText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#0FB6EB',
+    color: '#FFFFFF',
   },
   entryRow: {
     flexDirection: 'row',

@@ -14,7 +14,10 @@ import { getDatabase } from '../db/connection';
 import * as Crypto from 'expo-crypto';
 import { apiClient } from '../api/client';
 import { useAuthStore } from '../store/authStore';
-import * as Speech from 'expo-speech';
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from 'expo-speech-recognition';
 import { playClickSound } from '../services/soundService';
 import { TypewriterText } from '../components/TypewriterText';
 import { RainbowGlowWrapper } from '../components/RainbowGlowWrapper';
@@ -394,179 +397,6 @@ function buildOfflineCoachReply(question: string, ctx: UserHealthContext): strin
   ].join('\n');
 }
 
-// Retain active utterance reference to prevent Chrome garbage-collection pause
-let currentUtterance: SpeechSynthesisUtterance | null = null;
-
-function getSpeechSynthesis(): SpeechSynthesis | null {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis) {
-    return window.speechSynthesis;
-  }
-  if (typeof global !== 'undefined' && (global as any).speechSynthesis) {
-    return (global as any).speechSynthesis;
-  }
-  return null;
-}
-
-// Cache highest-quality natural human voice identifier for expo-speech on mobile
-let cachedBestNativeVoice: string | undefined | null = null;
-
-async function resolveNaturalNativeVoice(): Promise<string | undefined> {
-  if (cachedBestNativeVoice !== null) {
-    return cachedBestNativeVoice || undefined;
-  }
-  try {
-    if (Speech && typeof Speech.getAvailableVoicesAsync === 'function') {
-      const voices = await Speech.getAvailableVoicesAsync();
-      const englishVoices = (voices || []).filter((v) =>
-        String(v.language || '').toLowerCase().startsWith('en')
-      );
-
-      // Prefer neural / network / enhanced human-sounding voices over basic robotic TTS
-      const preferred =
-        englishVoices.find((v) => /network|neural|natural|enhanced|premium/i.test(`${v.identifier} ${v.name}`)) ||
-        englishVoices.find((v) => /en-us-x-(tpf|sfg|iom|iol|iob|tpd)/i.test(String(v.identifier || ''))) ||
-        englishVoices.find((v) => /samantha|ava|allison|alex|karen|daniel|aria|jenny|guy/i.test(String(v.name || ''))) ||
-        englishVoices.find((v) => String(v.quality || '').toLowerCase() === 'enhanced') ||
-        englishVoices.find((v) => String(v.language || '').toLowerCase() === 'en-us') ||
-        englishVoices[0];
-
-      cachedBestNativeVoice = preferred?.identifier || '';
-      return preferred?.identifier;
-    }
-  } catch {
-    cachedBestNativeVoice = '';
-  }
-  return undefined;
-}
-
-function speakWithWebSpeech(
-  text: string,
-  onStart?: () => void,
-  onEnd?: () => void
-) {
-  // Clean formatting and add natural conversational pauses at bullet/line breaks
-  const speechCleaned = text
-    .replace(/•\s*/g, '')
-    .replace(/\*\*/g, '')
-    .replace(/[*_#`~>]/g, '')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/\n+/g, '. ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-
-  if (!speechCleaned) {
-    onEnd?.();
-    return;
-  }
-
-  // Set speaking active immediately so UI responds without waiting for audio hardware latency
-  onStart?.();
-
-  // 1. Web Speech Synthesis (standard web browser & Jest test environment)
-  const synth = getSpeechSynthesis();
-  if (synth) {
-    try {
-      synth.cancel();
-      currentUtterance = null;
-
-      const utterance = new SpeechSynthesisUtterance(speechCleaned);
-      utterance.lang = 'en-US';
-      utterance.rate = 0.96;
-      utterance.pitch = 1.02;
-      utterance.volume = 1.0;
-
-      const voices = synth.getVoices ? synth.getVoices() : [];
-      if (voices && voices.length > 0) {
-        const preferred =
-          voices.find(
-            (v) =>
-              (v.lang === 'en-US' || v.lang.startsWith('en')) &&
-              /Natural|Online|Neural|Google US English|Aria|Jenny|Ava|Samantha|Daniel/i.test(v.name)
-          ) || voices.find((v) => v.lang.startsWith('en'));
-
-        if (preferred) {
-          utterance.voice = preferred;
-        }
-      }
-
-      utterance.onstart = () => {
-        onStart?.();
-      };
-
-      utterance.onend = () => {
-        currentUtterance = null;
-        onEnd?.();
-      };
-
-      utterance.onerror = (e) => {
-        console.warn('[AiCoach] Speech synthesis error:', e);
-        currentUtterance = null;
-        onEnd?.();
-      };
-
-      currentUtterance = utterance;
-      synth.speak(utterance);
-      return;
-    } catch (err) {
-      console.warn('[AiCoach] synth.speak failed:', err);
-    }
-  }
-
-  // 2. Native expo-speech with best available neural/enhanced human voice
-  try {
-    if (Speech && typeof Speech.speak === 'function') {
-      try {
-        Speech.stop();
-      } catch {}
-      void resolveNaturalNativeVoice().then((voiceId) => {
-        try {
-          Speech.speak(speechCleaned, {
-            language: 'en-US',
-            ...(voiceId ? { voice: voiceId } : {}),
-            pitch: 1.02,
-            rate: 0.96,
-            onStart: () => onStart?.(),
-            onDone: () => onEnd?.(),
-            onStopped: () => onEnd?.(),
-            onError: (err) => {
-              console.warn('[AiCoach] Speech error:', err);
-              onEnd?.();
-            },
-          });
-        } catch {
-          onEnd?.();
-        }
-      });
-      return;
-    }
-  } catch (err) {
-    console.warn('[AiCoach] Speech.speak failed:', err);
-  }
-
-  // Fallback if neither was able to speak
-  onEnd?.();
-}
-
-function cancelWebSpeech(onCancelled?: () => void) {
-  // Cancel Web Speech API
-  const synth = getSpeechSynthesis();
-  if (synth) {
-    try {
-      synth.cancel();
-      currentUtterance = null;
-    } catch {}
-  }
-
-  // Cancel expo-speech
-  try {
-    if (Speech && typeof Speech.stop === 'function') {
-      Speech.stop();
-    }
-  } catch {}
-
-  onCancelled?.();
-}
-
 const formatSessionTime = (isoString: string): string => {
   try {
     const d = new Date(isoString);
@@ -727,8 +557,6 @@ const AnimatedUserBubble: React.FC<AnimatedUserBubbleProps> = ({
 interface AnimatedAiBubbleProps {
   item: ChatMsg;
   isTyping: boolean;
-  isSpeaking?: boolean;
-  onStopSpeaking?: () => void;
   onTypeComplete: () => void;
   onScrollToBottom: () => void;
 }
@@ -736,8 +564,6 @@ interface AnimatedAiBubbleProps {
 const AnimatedAiBubble: React.FC<AnimatedAiBubbleProps> = ({
   item,
   isTyping,
-  isSpeaking,
-  onStopSpeaking,
   onTypeComplete,
   onScrollToBottom,
 }) => {
@@ -794,20 +620,6 @@ const AnimatedAiBubble: React.FC<AnimatedAiBubbleProps> = ({
           <Text style={[styles.bubbleTime, styles.bubbleTimeAi]}>
             {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </Text>
-          {isSpeaking && onStopSpeaking && (
-            <TouchableOpacity
-              style={styles.bubbleSpeakingStopBadge}
-              onPress={onStopSpeaking}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel="Stop AI speaking"
-            >
-              <SpeakingWaveBars color="#FF453A" />
-              <Text style={styles.bubbleSpeakingStopText}>Stop</Text>
-              <Square size={8} color="#FF453A" fill="#FF453A" />
-            </TouchableOpacity>
-          )}
         </View>
       </View>
     </Animated.View>
@@ -836,9 +648,6 @@ export const AiCoachScreen: React.FC = () => {
   const [enteringUserMsgId, setEnteringUserMsgId] = useState<string | null>(null);
   const sendBtnScale = useRef(new Animated.Value(1)).current;
   const [isTyping,      setIsTyping]      = useState(false);
-  const [isSpeaking,    setIsSpeaking]    = useState(false);
-  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
-  const speakingAnim = useRef(new Animated.Value(0)).current;
   const [isListening,   setIsListening]   = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
   const recognitionRef = useRef<any>(null);
@@ -892,12 +701,6 @@ export const AiCoachScreen: React.FC = () => {
         setInputText('');
       } catch (err) { console.error('[AiCoach] load:', err); }
     })();
-
-    return () => {
-      cancelWebSpeech();
-      setIsSpeaking(false);
-      setSpeakingMsgId(null);
-    };
   }, [user, currentUserId]));
 
   // Isolate state immediately when user switches account
@@ -905,47 +708,12 @@ export const AiCoachScreen: React.FC = () => {
   useEffect(() => {
     if (activeUserRef.current !== currentUserId) {
       activeUserRef.current = currentUserId;
-      cancelWebSpeech();
-      setIsSpeaking(false);
-      setSpeakingMsgId(null);
       setSessionId(Crypto.randomUUID());
       setMessages([]);
       setInputText('');
       setSessions([]);
     }
   }, [currentUserId]);
-
-  // Animate the floating stop banner in/out when speech state changes
-  useEffect(() => {
-    if (isSpeaking) {
-      Animated.timing(speakingAnim, {
-        toValue: 1,
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: Platform.OS !== 'web',
-      }).start();
-    } else {
-      Animated.timing(speakingAnim, {
-        toValue: 0,
-        duration: 180,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: Platform.OS !== 'web',
-      }).start();
-    }
-  }, [isSpeaking, speakingAnim]);
-
-  // Unified callback to stop AI voice immediately
-  const stopSpeaking = useCallback(() => {
-    try {
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch {}
-    cancelWebSpeech();
-    setIsSpeaking(false);
-    setSpeakingMsgId(null);
-    setActiveTypingMsgId(null);
-  }, []);
 
   // Smooth crossfade: when user starts talking, smoothly hide frequency wave and show user text
   useEffect(() => {
@@ -1117,6 +885,51 @@ export const AiCoachScreen: React.FC = () => {
     analyserRef.current = null;
   }, []);
 
+  // Native Android/iOS live speech-to-text event listeners (via expo-speech-recognition)
+  useSpeechRecognitionEvent('result', (event) => {
+    if (Platform.OS === 'web') return;
+    const spokenText = (event?.results?.[0]?.transcript || '').trim();
+    if (spokenText) {
+      const fullText = baseTextRef.current ? `${baseTextRef.current} ${spokenText}` : spokenText;
+      setInputText(fullText);
+      setLiveTranscript(spokenText);
+
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+      }
+      silenceTimerRef.current = setTimeout(() => {
+        stopListening('silence_timeout');
+      }, 3000);
+    }
+  });
+
+  useSpeechRecognitionEvent('end', () => {
+    if (Platform.OS === 'web') return;
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    setIsListening(false);
+    setLiveTranscript('');
+  });
+
+  useSpeechRecognitionEvent('error', (event) => {
+    if (Platform.OS === 'web') return;
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+    setIsListening(false);
+    setLiveTranscript('');
+    const code = event?.error;
+    if (code && code !== 'no-speech' && code !== 'aborted') {
+      Alert.alert(
+        'Voice Input Unavailable',
+        'We couldn’t capture your voice right now. Please try again or type your question.'
+      );
+    }
+  });
+
   useEffect(() => {
     return () => {
       if (silenceTimerRef.current) {
@@ -1125,26 +938,58 @@ export const AiCoachScreen: React.FC = () => {
       if (recognitionRef.current) {
         try { recognitionRef.current.abort(); } catch {}
       }
+      if (Platform.OS !== 'web') {
+        try { ExpoSpeechRecognitionModule.abort(); } catch {}
+      }
       cleanupAudioStream();
-      cancelWebSpeech();
-      setIsSpeaking(false);
-      setSpeakingMsgId(null);
     };
   }, [cleanupAudioStream]);
 
   const startListening = async () => {
-    stopSpeaking();
+    playClickSound();
 
-    // Native mobile APK fallback: focus keyboard input so device keyboard voice dictation can be used
+    // Real native Android/iOS speech-to-text using built-in phone Speech Recognizer
     if (Platform.OS !== 'web') {
       try {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       } catch {}
-      inputRef.current?.focus();
-      Alert.alert(
-        'Voice Dictation',
-        'Tap the microphone icon on your phone keyboard to dictate hands-free directly into AI Coach.'
-      );
+
+      try {
+        const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+        if (!perm?.granted) {
+          Alert.alert(
+            'Microphone Access Needed',
+            'Please allow microphone access in your phone Settings so you can talk to AI Coach.'
+          );
+          return;
+        }
+
+        baseTextRef.current = inputText.trim();
+        setLiveTranscript('');
+        setIsListening(true);
+
+        if (silenceTimerRef.current) {
+          clearTimeout(silenceTimerRef.current);
+        }
+        silenceTimerRef.current = setTimeout(() => {
+          stopListening('silence_timeout');
+        }, 10000);
+
+        ExpoSpeechRecognitionModule.start({
+          lang: 'en-US',
+          interimResults: true,
+          continuous: true,
+          addsPunctuation: true,
+        });
+      } catch (err) {
+        console.warn('[AiCoach] Native speech start failed:', err);
+        setIsListening(false);
+        setLiveTranscript('');
+        Alert.alert(
+          'Voice Input Unavailable',
+          'Speech recognition isn’t available on this device right now. Please type your question or use your keyboard microphone.'
+        );
+      }
       return;
     }
 
@@ -1268,6 +1113,16 @@ export const AiCoachScreen: React.FC = () => {
       }
     } catch {}
 
+    if (Platform.OS !== 'web') {
+      try {
+        if (reason === 'cancel') {
+          ExpoSpeechRecognitionModule.abort();
+        } else {
+          ExpoSpeechRecognitionModule.stop();
+        }
+      } catch {}
+    }
+
     if (recognitionRef.current) {
       try {
         if (reason === 'cancel') {
@@ -1285,7 +1140,6 @@ export const AiCoachScreen: React.FC = () => {
   };
 
   const startNewChat = () => {
-    stopSpeaking();
     try {
       if (Platform.OS !== 'web') {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -1336,10 +1190,6 @@ export const AiCoachScreen: React.FC = () => {
   const sendMessage = async (overrideText?: string) => {
     const text = (typeof overrideText === 'string' ? overrideText : inputText).trim();
     if (!text || isTyping) return;
-
-    if (isSpeaking) {
-      stopSpeaking();
-    }
 
     const userMsg: ChatMsg = {
       id: Crypto.randomUUID(),
@@ -1408,15 +1258,6 @@ export const AiCoachScreen: React.FC = () => {
       setActiveTypingMsgId(aiMsg.id);
       setMessages(prev => [...prev, aiMsg]);
       await saveMessage(aiMsg);
-      setSpeakingMsgId(aiMsg.id);
-      speakWithWebSpeech(
-        responseText,
-        () => setIsSpeaking(true),
-        () => {
-          setIsSpeaking(false);
-          setSpeakingMsgId(null);
-        }
-      );
     } catch (err) {
       console.error('[AiCoach] getResponse:', err);
       const fallbackText = buildOfflineCoachReply(
@@ -1452,15 +1293,6 @@ export const AiCoachScreen: React.FC = () => {
       setActiveTypingMsgId(aiMsg.id);
       setMessages(prev => [...prev, aiMsg]);
       await saveMessage(aiMsg);
-      setSpeakingMsgId(aiMsg.id);
-      speakWithWebSpeech(
-        aiMsg.content,
-        () => setIsSpeaking(true),
-        () => {
-          setIsSpeaking(false);
-          setSpeakingMsgId(null);
-        }
-      );
     } finally {
       setIsTyping(false);
     }
@@ -1500,8 +1332,6 @@ export const AiCoachScreen: React.FC = () => {
       <AnimatedAiBubble
         item={item}
         isTyping={isTypingAi}
-        isSpeaking={isSpeaking && item.id === speakingMsgId}
-        onStopSpeaking={stopSpeaking}
         onTypeComplete={() => {
           setActiveTypingMsgId(null);
           listRef.current?.scrollToEnd({ animated: true });
@@ -1551,7 +1381,22 @@ export const AiCoachScreen: React.FC = () => {
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <Text style={styles.emptyGreeting}>{greetingQuote}</Text>
+              <Text style={styles.emptyGreeting}>
+                {(() => {
+                  const displayName = firstName || 'Champ';
+                  const splitIdx = greetingQuote.indexOf(displayName);
+                  if (splitIdx === -1) return greetingQuote;
+                  const before = greetingQuote.slice(0, splitIdx);
+                  const after = greetingQuote.slice(splitIdx + displayName.length);
+                  return (
+                    <>
+                      {before}
+                      <Text style={{ color: '#A28BEA', fontWeight: '700' }}>{displayName}</Text>
+                      {after}
+                    </>
+                  );
+                })()}
+              </Text>
               <View style={styles.suggestionsContainer}>
                 {SUGGESTED_QUESTIONS.map((item) => {
                   const IconComp = item.icon;
@@ -1565,12 +1410,12 @@ export const AiCoachScreen: React.FC = () => {
                       accessibilityLabel={item.title}
                     >
                       <View style={styles.suggestionIconWrapper}>
-                        <IconComp size={14} color="#FFFFFF" strokeWidth={2.2} />
+                        <IconComp size={14} color="#A28BEA" strokeWidth={2.2} />
                       </View>
                       <Text style={styles.suggestionText} numberOfLines={1}>
                         {item.title}
                       </Text>
-                      <ArrowUp size={13} color="rgba(255, 255, 255, 0.4)" strokeWidth={2.4} style={styles.suggestionArrow} />
+                      <ArrowUp size={13} color="rgba(162, 139, 234, 0.7)" strokeWidth={2.4} style={styles.suggestionArrow} />
                     </TouchableOpacity>
                   );
                 })}
@@ -1602,46 +1447,6 @@ export const AiCoachScreen: React.FC = () => {
 
         {/* Floating Input bar */}
         <View style={styles.floatingInputWrapper} pointerEvents="box-none">
-          {/* Floating Stop Speaking Pill on top of the typing bar when AI is speaking */}
-          {isSpeaking && (
-            <Animated.View
-              style={[
-                styles.speakingFloatContainer,
-                {
-                  opacity: speakingAnim,
-                  transform: [
-                    {
-                      translateY: speakingAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [8, 0],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-              pointerEvents="auto"
-            >
-              <TouchableOpacity
-                style={styles.speakingFloatPill}
-                onPress={stopSpeaking}
-                activeOpacity={0.78}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Stop AI speaking"
-              >
-                <View style={styles.speakingFloatLeft}>
-                  <SpeakingWaveBars color="#FF453A" />
-                  <Text style={styles.speakingFloatTitle}>AI Coach is speaking…</Text>
-                </View>
-
-                <View style={styles.speakingFloatStopBtn}>
-                  <Square size={10} color="#FF453A" fill="#FF453A" />
-                  <Text style={styles.speakingFloatStopText}>Stop</Text>
-                </View>
-              </TouchableOpacity>
-            </Animated.View>
-          )}
-
           <RainbowGlowWrapper
             active={isListening}
             borderRadius={28}
@@ -1743,39 +1548,25 @@ export const AiCoachScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[
                     styles.sendBtn,
-                    isSpeaking && !inputText.trim()
-                      ? styles.sendBtnStop
-                      : (inputText.trim() && !isTyping ? styles.sendBtnActive : styles.sendBtnDisabled),
+                    inputText.trim() && !isTyping ? styles.sendBtnActive : styles.sendBtnDisabled,
                   ]}
                   onPress={() => {
-                    if (isSpeaking && !inputText.trim()) {
-                      stopSpeaking();
-                      return;
-                    }
                     if (isListening) {
                       stopListening();
                     }
                     sendMessage();
                   }}
-                  disabled={!isSpeaking && (!inputText.trim() || isTyping)}
+                  disabled={!inputText.trim() || isTyping}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   activeOpacity={0.7}
                   accessibilityRole="button"
-                  accessibilityLabel={isSpeaking && !inputText.trim() ? "Stop AI speaking" : "Send message"}
+                  accessibilityLabel="Send message"
                 >
-                  {isSpeaking && !inputText.trim() ? (
-                    <Square
-                      color="#FF453A"
-                      fill="#FF453A"
-                      size={13}
-                    />
-                  ) : (
-                    <ArrowUp
-                      color={inputText.trim() && !isTyping ? '#FFFFFF' : 'rgba(255, 255, 255, 0.3)'}
-                      size={18}
-                      strokeWidth={2.4}
-                    />
-                  )}
+                  <ArrowUp
+                    color={inputText.trim() && !isTyping ? '#FFFFFF' : 'rgba(255, 255, 255, 0.3)'}
+                    size={18}
+                    strokeWidth={2.4}
+                  />
                 </TouchableOpacity>
               </Animated.View>
             </View>
@@ -1969,7 +1760,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(162, 139, 234, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,

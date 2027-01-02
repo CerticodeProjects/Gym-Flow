@@ -110,7 +110,7 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         ) : null}
 
         <View style={styles.optionIconBox}>
-          <IconComponent size={22} color="#FFFFFF" strokeWidth={2} />
+          <IconComponent size={22} color="#EC6B3D" strokeWidth={2} />
         </View>
         <View style={styles.optionContent}>
           <View style={styles.optionHeaderRow}>
@@ -122,7 +122,7 @@ export const AppleSelectionCard: React.FC<AppleSelectionCardProps> = ({
         </View>
         <View style={styles.checkCircleWrapper}>
           {isSelected ? (
-            <CheckCircle2 size={22} color="#FFFFFF" />
+            <CheckCircle2 size={22} color="#EC6B3D" />
           ) : (
             <View style={styles.unselectedRing} />
           )}
@@ -148,34 +148,34 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   optionCardSelected: {
-    borderColor: 'rgba(255, 255, 255, 0.45)',
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: '#EC6B3D',
+    backgroundColor: 'rgba(28, 28, 30, 0.8)',
   },
   floatingTagBadge: {
     position: 'absolute',
     top: -11,
     right: 14,
     zIndex: 5,
-    backgroundColor: '#2C2C32',
+    backgroundColor: '#EC6B3D',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderColor: '#EC6B3D',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
   floatingTagBadgeSelected: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#FFFFFF',
+    backgroundColor: '#EC6B3D',
+    borderColor: '#EC6B3D',
   },
   floatingTagBadgeText: {
     fontFamily: APPLE_FONT_FAMILY,
     fontSize: 10,
     fontWeight: '800',
-    color: '#E4E4E7',
+    color: '#FFFFFF',
     letterSpacing: 0.6,
   },
   floatingTagBadgeTextSelected: {
-    color: '#000000',
+    color: '#FFFFFF',
   },
   optionIconBox: {
     width: 24,

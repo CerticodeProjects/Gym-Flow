@@ -89,7 +89,7 @@ const TabItem: React.FC<TabItemProps> = ({
     }).start();
   };
 
-  const tabActiveColor = route.name === 'ProgressTab' ? '#FF3366' : colors.primary;
+  const tabActiveColor = colors.primary;
 
   return (
     <Animated.View
@@ -115,15 +115,6 @@ const TabItem: React.FC<TabItemProps> = ({
             />
           ) : null}
 
-          {/* Nav Shell Sync Indicator */}
-          {route.name === 'DashboardTab' && (hasAmberWarning || rejectedCount > 0) && (
-            <View
-              style={[
-                styles.syncDot,
-                { backgroundColor: colors.primary },
-              ]}
-            />
-          )}
         </Animated.View>
         <Text
           style={[
@@ -278,7 +269,7 @@ export const GymTabBar: React.FC<BottomTabBarProps> = ({ state, descriptors, nav
                       },
                     ]}
                   >
-                    <Plus color="#FFFFFF" size={28} strokeWidth={2.6} />
+                    <Plus color="#000000" size={28} strokeWidth={2.6} />
                   </Animated.View>
                 </TouchableOpacity>
               </React.Fragment>
@@ -406,12 +397,12 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#A28BEA',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#A28BEA',
+    shadowColor: '#FFFFFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.45,
+    shadowOpacity: 0.25,
     shadowRadius: 10,
     elevation: 6,
   },

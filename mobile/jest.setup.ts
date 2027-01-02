@@ -115,6 +115,8 @@ jest.mock('react-native-svg', () => {
     Circle: createComponent('Circle'),
     Path: createComponent('Path'),
     Rect: createComponent('Rect'),
+    Defs: createComponent('Defs'),
+    ClipPath: createComponent('ClipPath'),
     G: createComponent('G'),
     Line: createComponent('Line'),
     Polygon: createComponent('Polygon'),
@@ -186,6 +188,7 @@ jest.mock('expo-notifications', () => ({
   getPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
   requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
   setNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
+  deleteNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
   scheduleNotificationAsync: jest.fn().mockResolvedValue('mock-notif-id'),
   cancelAllScheduledNotificationsAsync: jest.fn().mockResolvedValue(undefined),
   AndroidImportance: { MAX: 5, HIGH: 4, DEFAULT: 3 },
@@ -202,5 +205,18 @@ jest.mock('expo-audio', () => ({
     volume: 1,
   })),
   setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Expo Speech Recognition mock
+jest.mock('expo-speech-recognition', () => ({
+  ExpoSpeechRecognitionModule: {
+    requestPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, status: 'granted' }),
+    getPermissionsAsync: jest.fn().mockResolvedValue({ granted: true, status: 'granted' }),
+    start: jest.fn(),
+    stop: jest.fn(),
+    abort: jest.fn(),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+  useSpeechRecognitionEvent: jest.fn(),
 }));
 

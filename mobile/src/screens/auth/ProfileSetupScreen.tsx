@@ -683,7 +683,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
             <View style={styles.stepSection}>
               <StepTitleGroup
                 title="What is your gender?"
-                subtitle="We use this to calculate your basal metabolic rate and body composition targets."
                 stepKey={currentStep}
               />
 
@@ -731,7 +730,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="When were you born?"
-              subtitle="Your age helps calibrate your basal metabolism and daily calorie expenditure."
               stepKey={currentStep}
             />
 
@@ -757,6 +755,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                   tilt={6.5}
                   containerHeight={260}
                   showHighlightFrame={false}
+                  loop={true}
                 />
               </View>
 
@@ -771,6 +770,7 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
                   tilt={6.5}
                   containerHeight={260}
                   showHighlightFrame={false}
+                  loop={true}
                 />
               </View>
 
@@ -810,7 +810,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="What is your current weight?"
-              subtitle="Scroll to select your weight. We'll track your body recomposition over time."
               stepKey={currentStep}
             />
 
@@ -863,7 +862,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="What is your height?"
-              subtitle="Drag the ruler to set your height. Combined with weight, this calibrates your BMI."
               stepKey={currentStep}
             />
 
@@ -989,7 +987,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title="What is your primary goal?"
-              subtitle="We will personalize your daily nutrition and training volume to match your physique objective."
               stepKey={currentStep}
             />
 
@@ -1048,11 +1045,6 @@ export const ProfileSetupScreen: React.FC<ProfileSetupScreenProps> = ({ navigati
           <View style={styles.stepSection}>
             <StepTitleGroup
               title={goal === 'bulk' ? 'Select your calorie surplus' : 'Select your calorie deficit'}
-              subtitle={
-                goal === 'bulk'
-                  ? 'Choose how many extra calories to add above your daily maintenance level.'
-                  : 'Choose how many calories to subtract below your daily maintenance level.'
-              }
               stepKey={currentStep}
             />
 

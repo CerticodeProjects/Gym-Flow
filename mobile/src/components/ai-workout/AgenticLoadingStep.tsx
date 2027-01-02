@@ -4,6 +4,65 @@ import { Check } from '../icons';
 import { LatticeLoader } from '../LatticeLoader';
 import { DifficultyOption, FrequencyOption } from '../../services/aiWorkoutGenerator';
 
+interface StepRowItemProps {
+  step: string;
+  isVisible: boolean;
+  isDone: boolean;
+  isActive: boolean;
+}
+
+const StepRowItem: React.FC<StepRowItemProps> = ({ step, isVisible, isDone, isActive }) => {
+  const opacity = useRef(new Animated.Value(isVisible ? 1 : 0)).current;
+  const translateY = useRef(new Animated.Value(isVisible ? 0 : 6)).current;
+
+  useEffect(() => {
+    if (!isVisible) return;
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isVisible, opacity, translateY]);
+
+  return (
+    <Animated.View
+      style={[
+        styles.stepRow,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
+      <View style={styles.stepIconSlot}>
+        {isDone ? (
+          <Check size={13} color="rgba(255, 255, 255, 0.55)" strokeWidth={2.5} />
+        ) : (
+          <View style={styles.activeDot} />
+        )}
+      </View>
+      <Text
+        style={[
+          styles.stepText,
+          isActive && styles.stepTextActive,
+          isDone && styles.stepTextDone,
+        ]}
+      >
+        {step}
+      </Text>
+    </Animated.View>
+  );
+};
+
 interface AgenticLoadingStepProps {
   agentStepIndex: number;
   selectedFrequency: FrequencyOption;
@@ -57,32 +116,17 @@ export const AgenticLoadingStep: React.FC<AgenticLoadingStepProps> = ({
           status={agentStepIndex < steps.length ? 'working' : 'done'}
         />
 
-        {/* Minimal progress checklist (no sparkle stars) */}
+        {/* Fixed-height pre-rendered checklist so popping text NEVER pushes the loader upward */}
         <View style={styles.stepsList}>
-          {steps.slice(0, Math.min(agentStepIndex + 1, steps.length)).map((step, idx) => {
-            const isDone = idx < agentStepIndex;
-            const isActive = idx === agentStepIndex;
-            return (
-              <View key={step} style={styles.stepRow}>
-                <View style={styles.stepIconSlot}>
-                  {isDone ? (
-                    <Check size={13} color="rgba(255, 255, 255, 0.55)" strokeWidth={2.5} />
-                  ) : (
-                    <View style={styles.activeDot} />
-                  )}
-                </View>
-                <Text
-                  style={[
-                    styles.stepText,
-                    isActive && styles.stepTextActive,
-                    isDone && styles.stepTextDone,
-                  ]}
-                >
-                  {step}
-                </Text>
-              </View>
-            );
-          })}
+          {steps.map((step, idx) => (
+            <StepRowItem
+              key={step}
+              step={step}
+              isVisible={idx <= agentStepIndex}
+              isDone={idx < agentStepIndex}
+              isActive={idx === agentStepIndex}
+            />
+          ))}
         </View>
       </View>
     </Animated.View>
@@ -107,11 +151,13 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingLeft: 6,
     gap: 10,
+    minHeight: 140,
   },
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    height: 22,
   },
   stepIconSlot: {
     width: 16,

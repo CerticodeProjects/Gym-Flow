@@ -31,6 +31,12 @@ export interface OptionWheelProps {
   containerHeight?: number;
   haptic?: boolean;
   showHighlightFrame?: boolean;
+  loop?: boolean;
+}
+
+function wrapIndex(index: number, length: number): number {
+  if (length <= 0) return 0;
+  return ((index % length) + length) % length;
 }
 
 export const OptionWheel: React.FC<OptionWheelProps> = ({
@@ -50,6 +56,7 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
   containerHeight = 270,
   haptic = true,
   showHighlightFrame = true,
+  loop = false,
 }) => {
   const [renderPos, setRenderPos] = useState<number>(selectedIndex);
   const posRef = useRef<number>(selectedIndex);
@@ -63,6 +70,8 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
   onChangeRef.current = onChange;
   const hapticRef = useRef(haptic);
   hapticRef.current = haptic;
+  const loopRef = useRef(loop);
+  loopRef.current = loop;
 
   const targetRef = useRef<number>(selectedIndex);
   const rafRef = useRef<number | null>(null);
@@ -72,14 +81,18 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
 
   // Sync external selectedIndex
   useEffect(() => {
-    if (!isDraggingRef.current && Math.abs(posRef.current - selectedIndex) > 0.01) {
+    const curWrapped = loop ? wrapIndex(Math.round(posRef.current), items.length) : posRef.current;
+    const isDesynced = loop
+      ? curWrapped !== selectedIndex
+      : Math.abs(posRef.current - selectedIndex) > 0.01;
+    if (!isDraggingRef.current && isDesynced) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       posRef.current = selectedIndex;
       targetRef.current = selectedIndex;
       setRenderPos(selectedIndex);
       lastHapticRef.current = selectedIndex;
     }
-  }, [selectedIndex]);
+  }, [selectedIndex, loop, items.length]);
 
   // Geometry calculations
   const tiltRad = useMemo(() => (tilt * Math.PI) / 180, [tilt]);
@@ -88,8 +101,11 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
   const snapTo = useCallback((targetIndex: number) => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     const curItems = itemsRef.current;
-    const clampedTarget = Math.max(0, Math.min(curItems.length - 1, targetIndex));
-    targetRef.current = clampedTarget;
+    const isLoop = loopRef.current;
+    const finalTarget = isLoop
+      ? targetIndex
+      : Math.max(0, Math.min(curItems.length - 1, targetIndex));
+    targetRef.current = finalTarget;
 
     const startPos = posRef.current;
     const startTime = Date.now();
@@ -101,14 +117,15 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       const progress = Math.min(1, elapsed / duration);
       // Ease out cubic
       const ease = 1 - Math.pow(1 - progress, 3);
-      const nextPos = startPos + (clampedTarget - startPos) * ease;
+      const nextPos = startPos + (finalTarget - startPos) * ease;
 
       posRef.current = nextPos;
       setRenderPos(nextPos);
 
       const rounded = Math.round(nextPos);
-      if (rounded !== lastHapticRef.current) {
-        lastHapticRef.current = rounded;
+      const normalizedRounded = isLoop ? wrapIndex(rounded, curItems.length) : rounded;
+      if (normalizedRounded !== lastHapticRef.current) {
+        lastHapticRef.current = normalizedRounded;
         if (hapticRef.current) {
           try {
             Haptics.selectionAsync();
@@ -119,10 +136,11 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       if (progress < 1) {
         rafRef.current = requestAnimationFrame(animate);
       } else {
-        posRef.current = clampedTarget;
-        setRenderPos(clampedTarget);
-        lastHapticRef.current = clampedTarget;
-        onChangeRef.current(clampedTarget, curItems[clampedTarget]!);
+        const finalIdx = isLoop ? wrapIndex(finalTarget, curItems.length) : finalTarget;
+        posRef.current = finalIdx;
+        setRenderPos(finalIdx);
+        lastHapticRef.current = finalIdx;
+        onChangeRef.current(finalIdx, curItems[finalIdx]!);
       }
     };
 
@@ -148,30 +166,35 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       onPanResponderMove: (_, gestureState) => {
         const curItems = itemsRef.current;
         const rh = rowHeightRef.current;
+        const isLoop = loopRef.current;
         const deltaSteps = -gestureState.dy / rh;
         let nextPos = dragStartPos.current + deltaSteps;
 
-        // Rubberbanding resistance at bounds
-        if (nextPos < 0) {
-          nextPos = nextPos * 0.35;
-        } else if (nextPos > curItems.length - 1) {
-          const excess = nextPos - (curItems.length - 1);
-          nextPos = curItems.length - 1 + excess * 0.35;
+        // Rubberbanding resistance at bounds (only when non-looping)
+        if (!isLoop) {
+          if (nextPos < 0) {
+            nextPos = nextPos * 0.35;
+          } else if (nextPos > curItems.length - 1) {
+            const excess = nextPos - (curItems.length - 1);
+            nextPos = curItems.length - 1 + excess * 0.35;
+          }
         }
 
         posRef.current = nextPos;
         setRenderPos(nextPos);
 
         const currentIdx = Math.round(nextPos);
-        const clampedIdx = Math.max(0, Math.min(curItems.length - 1, currentIdx));
-        if (clampedIdx !== lastHapticRef.current) {
-          lastHapticRef.current = clampedIdx;
+        const resolvedIdx = isLoop
+          ? wrapIndex(currentIdx, curItems.length)
+          : Math.max(0, Math.min(curItems.length - 1, currentIdx));
+        if (resolvedIdx !== lastHapticRef.current) {
+          lastHapticRef.current = resolvedIdx;
           if (hapticRef.current) {
             try {
               Haptics.selectionAsync();
             } catch {}
           }
-          onChangeRef.current(clampedIdx, curItems[clampedIdx]!);
+          onChangeRef.current(resolvedIdx, curItems[resolvedIdx]!);
         }
       },
       onPanResponderRelease: (_, gestureState) => {
@@ -194,12 +217,14 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
     const center = Math.round(renderPos);
     const indices: number[] = [];
     for (let i = center - 5; i <= center + 5; i++) {
-      if (i >= 0 && i < items.length) {
+      if (loop) {
+        if (items.length > 0) indices.push(i);
+      } else if (i >= 0 && i < items.length) {
         indices.push(i);
       }
     }
     return indices;
-  }, [renderPos, items.length]);
+  }, [renderPos, items.length, loop]);
 
   const centerY = containerHeight / 2;
 
@@ -225,6 +250,7 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
       {/* Render Wheel Items along 3D Arc */}
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {visibleIndices.map((i) => {
+          const realIdx = loop ? wrapIndex(i, items.length) : i;
           const d = i - renderPos;
           const dist = Math.abs(d);
 
@@ -255,10 +281,10 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
 
           return (
             <TouchableOpacity
-              key={`wheel-item-${i}`}
-              testID={`wheel-item-${i}`}
+              key={loop ? `wheel-slot-${i}` : `wheel-item-${i}`}
+              testID={`wheel-item-${realIdx}`}
               accessibilityRole="button"
-              accessibilityLabel={`Select ${items[i]}`}
+              accessibilityLabel={`Select ${items[realIdx]}`}
               style={[
                 styles.itemWrapper,
                 {
@@ -289,7 +315,7 @@ export const OptionWheel: React.FC<OptionWheelProps> = ({
                   ]}
                   numberOfLines={1}
                 >
-                  {items[i]}
+                  {items[realIdx]}
                 </Text>
                 {isSelected && unit ? (
                   <Text style={styles.unitText}>{unit}</Text>
